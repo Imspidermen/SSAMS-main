@@ -6,10 +6,11 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { RawSelect } from '@/components/ui/Select';
 import { teacherSchema, toTeacherPayload, type TeacherFormValues } from '@/validators/teacher.schema';
-import type { Department } from '@/types';
+import type { Department, Teacher } from '@/types';
 
 export interface TeacherFormProps {
   departments: Department[];
+  teacher?: Teacher;
   isDepartmentsLoading?: boolean;
   onSubmit: (payload: ReturnType<typeof toTeacherPayload>) => void;
   onCancel: () => void;
@@ -25,6 +26,7 @@ export interface TeacherFormProps {
  */
 export function TeacherForm({
   departments,
+  teacher,
   isDepartmentsLoading = false,
   onSubmit,
   onCancel,
@@ -38,12 +40,12 @@ export function TeacherForm({
   } = useForm<TeacherFormValues>({
     resolver: zodResolver(teacherSchema),
     defaultValues: {
-      fullName: '',
-      email: '',
-      employeeCode: '',
-      phone: '',
-      departmentId: '',
-      designation: '',
+      fullName: teacher?.fullName ?? '',
+      email: teacher?.user?.email ?? '',
+      employeeCode: teacher?.employeeCode ?? '',
+      phone: teacher?.phone ?? '',
+      departmentId: teacher?.departmentId ?? '',
+      designation: teacher?.designation ?? '',
       password: '',
     },
     mode: 'onBlur',
@@ -131,11 +133,11 @@ export function TeacherForm({
         </Field>
 
         <div className="form-grid__full">
-          <Field label="Temporary password" htmlFor="teacher-password" error={errors.password?.message}
-            hint="Leave blank to let the backend generate one and show it after creation.">
+          <Field label={teacher ? 'New password' : 'Initial password'} htmlFor="teacher-password" error={errors.password?.message}
+            hint={teacher ? 'Leave blank to keep the current password.' : 'Leave blank to generate a temporary password.'}>
             <Input
               id="teacher-password"
-              type="text"
+              type="password"
               autoComplete="new-password"
               placeholder="At least 8 characters"
               invalid={Boolean(errors.password)}
@@ -145,17 +147,17 @@ export function TeacherForm({
         </div>
       </div>
 
-      <Alert tone="info" title="After creation">
+      {!teacher ? <Alert tone="info" title="After creation">
         Assign subjects from the row action <strong>Assign subject</strong>. A teacher can only open
         attendance sessions for subjects assigned to them.
-      </Alert>
+      </Alert> : null}
 
       <div className="form-actions">
         <Button type="button" variant="secondary" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" isLoading={isSubmitting} loadingText="Creating teacher…">
-          Create teacher
+        <Button type="submit" isLoading={isSubmitting} loadingText="Saving…">
+          {teacher ? 'Save changes' : 'Create teacher'}
         </Button>
       </div>
     </form>

@@ -23,6 +23,7 @@ export const queryKeys = {
     subjects: (filters?: { departmentId?: string; semester?: number }) =>
       ['admin', 'subjects', filters ?? {}] as const,
     subjectsAll: ['admin', 'subjects'] as const,
+    subjectMembers: (id: string) => ['admin', 'subjects', 'members', id] as const,
     students: (params?: StudentListParams) => ['admin', 'students', params ?? {}] as const,
     studentsAll: ['admin', 'students'] as const,
     student: (id: string) => ['admin', 'students', 'detail', id] as const,

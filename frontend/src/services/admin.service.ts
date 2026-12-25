@@ -26,7 +26,6 @@ import type {
   UpdatePolicyRequest,
   UpdateStudentRequest,
 } from '@/types';
-import { ApiError } from '@/utils/apiError';
 import { api, compactParams } from './api';
 
 /* -------------------------------- Dashboard ------------------------------ */
@@ -45,6 +44,10 @@ export function createDepartment(payload: CreateDepartmentRequest): Promise<Depa
   return api.post<Department>('/admin/departments', payload);
 }
 
+export function updateDepartment(id: string, payload: CreateDepartmentRequest) {
+  return api.patch<Department>(`/admin/departments/${id}`, payload);
+}
+
 /* --------------------------------- Courses -------------------------------- */
 
 export function listCourses(): Promise<Course[]> {
@@ -53,6 +56,10 @@ export function listCourses(): Promise<Course[]> {
 
 export function createCourse(payload: CreateCourseRequest): Promise<Course> {
   return api.post<Course>('/admin/courses', payload);
+}
+
+export function updateCourse(id: string, payload: CreateCourseRequest) {
+  return api.patch<Course>(`/admin/courses/${id}`, payload);
 }
 
 /* -------------------------------- Subjects -------------------------------- */
@@ -66,6 +73,31 @@ export function listSubjects(filters?: {
 
 export function createSubject(payload: CreateSubjectRequest): Promise<Subject> {
   return api.post<Subject>('/admin/subjects', payload);
+}
+
+export function updateSubject(id: string, payload: Omit<CreateSubjectRequest, 'courseId'> & { courseId: string | null }) {
+  return api.patch<Subject>(`/admin/subjects/${id}`, payload);
+}
+
+export interface SubjectMembers {
+  enrollments: { id: string; student: Pick<Student, 'id' | 'fullName' | 'studentCode' | 'section'> }[];
+  assignments: { id: string; section: string | null; teacher: Pick<Teacher, 'id' | 'fullName'> }[];
+}
+
+export function getSubjectMembers(id: string) {
+  return api.get<SubjectMembers>(`/admin/subjects/${id}/members`);
+}
+
+export function updateTeacherAssignment(id: string, section: string | null) {
+  return api.patch<TeacherSubject>(`/admin/subject-assignments/${id}`, { section });
+}
+
+export function removeTeacherAssignment(id: string) {
+  return api.delete<TeacherSubject>(`/admin/subject-assignments/${id}`);
+}
+
+export function endStudentEnrollment(id: string) {
+  return api.post<StudentSubjectEnrollment>(`/admin/subject-enrollments/${id}/end`);
 }
 
 export function assignTeacherSubject(
@@ -121,38 +153,8 @@ export function resetStudentFace(id: string): Promise<{ status: string }> {
   return api.post<{ status: string }>(`/admin/students/${id}/reset-face`);
 }
 
-/**
- * Fetches a single student by id.
- *
- * BACKEND GAP: the API exposes no `GET /admin/students/:id` route, so the
- * record is resolved by walking the paginated list endpoint (the largest page
- * size the backend accepts is 100) and matching on `id`. Results are usually
- * found on the first page because navigation into this screen comes from the
- * student table, which pre-seeds the cache.
- *
- * The required endpoint is documented in `frontend/API_CONTRACT.md` under
- * "Backend endpoints the frontend needs" - once it exists, only this function
- * has to change.
- */
-export async function getStudent(id: string): Promise<Student> {
-  const pageSize = 100;
-  let page = 1;
-  let totalPages = 1;
-
-  do {
-    const result = await listStudents({ page, pageSize });
-    const match = result.items.find((student) => student.id === id);
-    if (match) return match;
-
-    totalPages = Math.max(1, Math.ceil(result.total / pageSize));
-    page += 1;
-  } while (page <= totalPages);
-
-  throw new ApiError({
-    message: 'The requested student could not be found.',
-    status: 404,
-    code: 'NOT_FOUND',
-  });
+export function getStudent(id: string): Promise<Student> {
+  return api.get<Student>(`/admin/students/${id}`);
 }
 
 /* -------------------------------- Teachers -------------------------------- */
@@ -167,6 +169,10 @@ export function listTeachers(params?: {
 
 export function createTeacher(payload: CreateTeacherRequest): Promise<CreateTeacherResult> {
   return api.post<CreateTeacherResult>('/admin/teachers', payload);
+}
+
+export function updateTeacher(id: string, payload: CreateTeacherRequest) {
+  return api.patch<Teacher>(`/admin/teachers/${id}`, payload);
 }
 
 /* --------------------------------- Policy --------------------------------- */

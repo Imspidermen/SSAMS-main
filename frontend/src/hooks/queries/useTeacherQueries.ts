@@ -79,6 +79,7 @@ export function useStopSession() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.teacher.sessionsAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.teacher.dashboard });
       void queryClient.invalidateQueries({ queryKey: queryKeys.student.activeSessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reports.attendanceAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard });
     },
   });

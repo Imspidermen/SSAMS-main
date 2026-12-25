@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma';
+import { finishedAttendanceSession } from '../utils/attendanceSessionFilters';
 
 export interface ReportFilter {
   from?: Date;
@@ -9,30 +10,84 @@ export interface ReportFilter {
   teacherId?: string;
 }
 
-/** Builds attendance rows directly from PostgreSQL - never synthetic data. */
-export async function buildAttendanceReport(filter: ReportFilter) {
-  const records = await prisma.attendanceRecord.findMany({
-    where: {
-      markedAt: {
-        gte: filter.from,
-        lte: filter.to,
-      },
-      studentId: filter.studentId,
-      session: {
-        subjectId: filter.subjectId,
-        teacherId: filter.teacherId,
-        subject: filter.departmentId ? { departmentId: filter.departmentId } : undefined,
-      },
-    },
-    include: {
-      student: { include: { department: true } },
-      session: { include: { subject: true, classroom: true, teacher: true } },
-    },
-    orderBy: { markedAt: 'desc' },
-    take: 5000,
-  });
+const REPORT_LIMIT = 5000;
 
-  return records.map((r) => ({
+export async function buildAttendanceReport(filter: ReportFilter) {
+  const sessionFilter = {
+    subjectId: filter.subjectId,
+    teacherId: filter.teacherId,
+    subject: filter.departmentId ? { departmentId: filter.departmentId } : undefined,
+  };
+  const dateFilter = { gte: filter.from, lte: filter.to };
+  const studentFilter = { id: filter.studentId, status: 'ACTIVE' as const };
+
+  const [records, sessions] = await prisma.$transaction([
+    prisma.attendanceRecord.findMany({
+      where: {
+        markedAt: dateFilter,
+        studentId: filter.studentId,
+        session: sessionFilter,
+      },
+      include: {
+        student: { include: { department: true } },
+        session: { include: { subject: true, classroom: true, teacher: true } },
+      },
+      orderBy: { markedAt: 'desc' },
+      take: REPORT_LIMIT,
+    }),
+    prisma.attendanceSession.findMany({
+      where: {
+        ...sessionFilter,
+        ...finishedAttendanceSession(),
+        startTime: dateFilter,
+      },
+      include: {
+        subject: {
+          include: {
+            enrollments: {
+              where: { active: true, student: studentFilter },
+              include: { student: { include: { department: true } } },
+            },
+          },
+        },
+        classroom: true,
+        teacher: true,
+        attendanceRecords: {
+          where: { studentId: filter.studentId },
+          select: { studentId: true },
+        },
+      },
+      orderBy: { startTime: 'desc' },
+    }),
+  ], { isolationLevel: 'RepeatableRead' });
+
+  const absences = [];
+  for (const session of sessions) {
+    const marked = new Set(session.attendanceRecords.map(({ studentId }) => studentId));
+    for (const { student, enrolledAt } of session.subject.enrollments) {
+      if (student.semester !== session.semester || student.section !== session.section ||
+          enrolledAt > session.startTime || marked.has(student.id)) continue;
+      absences.push({
+        markedAt: session.startTime,
+        student,
+        session,
+        status: 'ABSENT' as const,
+        faceVerified: false,
+        livenessVerified: false,
+        blinkVerified: false,
+        locationVerified: false,
+        faceScore: null,
+        distanceFromCenterM: null,
+      });
+    }
+    if (absences.length >= REPORT_LIMIT) break;
+  }
+
+  const rows = [...records, ...absences]
+    .sort((a, b) => b.markedAt.getTime() - a.markedAt.getTime())
+    .slice(0, REPORT_LIMIT);
+
+  return rows.map((r) => ({
     date: r.markedAt.toISOString().slice(0, 10),
     time: r.markedAt.toISOString().slice(11, 19),
     studentCode: r.student.studentCode,

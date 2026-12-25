@@ -138,6 +138,7 @@ export interface StudentUserRef {
 export interface Student {
   id: string;
   userId: string;
+  lowAttendanceEmailsEnabled?: boolean;
   /** Human readable student ID (unique). */
   studentCode: string;
   rollNumber: string;
@@ -490,6 +491,7 @@ export interface ReportFilters {
 
 export interface CreateStudentRequest {
   email: string;
+  lowAttendanceEmailsEnabled?: boolean;
   password?: string;
   studentCode: string;
   rollNumber: string;

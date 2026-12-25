@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarCheck2,
@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
-import { ButtonLink } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { enableClassPush, disableClassPush, pushSupported } from '@/services/push.service';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Gauge, Progress } from '@/components/ui/Progress';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -46,6 +47,36 @@ import { formatDateTime, formatNumber, formatPercent, formatTimeAgo } from '@/ut
  */
 export function StudentDashboardPage() {
   const { user } = useAuth();
+  const [pushState, setPushState] = useState<'off' | 'on' | 'busy' | 'unsupported'>('off');
+  const [pushError, setPushError] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (!pushSupported()) {
+      setPushState('unsupported');
+      return;
+    }
+    if (Notification.permission === 'granted' && localStorage.getItem(`ssams.push.${user?.id}`) === 'enabled') {
+      void enableClassPush(false).then(() => {
+        if (active) setPushState('on');
+      }).catch(() => {});
+    }
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const togglePush = async () => {
+    const wasEnabled = pushState === 'on';
+    setPushState('busy');
+    setPushError('');
+    try {
+      if (wasEnabled) await disableClassPush();
+      else await enableClassPush(true);
+      localStorage.setItem(`ssams.push.${user?.id}`, wasEnabled ? 'disabled' : 'enabled');
+      setPushState(wasEnabled ? 'off' : 'on');
+    } catch (error) {
+      setPushState(wasEnabled ? 'on' : 'off');
+      setPushError(error instanceof Error ? error.message : 'Could not update notifications.');
+    }
+  };
   const profile = useMyProfile();
   const attendance = useMyAttendance();
   const sessions = useActiveSessions();
@@ -56,7 +87,7 @@ export function StudentDashboardPage() {
   const minimum = overview?.minAttendancePercentage ?? 0;
   const overall = overview?.overall;
   const percentage = overall?.percentage ?? 0;
-  const belowMinimum = overview ? percentage < minimum : false;
+  const belowMinimum = Boolean(overall && overall.total > 0 && percentage < minimum);
 
   const statusCounts = useMemo(() => {
     const counts = { PRESENT: 0, LATE: 0, ABSENT: 0, EXCUSED: 0 };
@@ -97,6 +128,40 @@ export function StudentDashboardPage() {
           </ButtonLink>
         }
       />
+
+      <Alert tone="info" title="Class notifications on your phone" icon={<Radio size={17} />}>
+        {pushState === 'unsupported'
+          ? 'Web push is unavailable in this browser. On iPhone, add SSAMS to your Home Screen and open it there.'
+          : 'Enable browser notifications to get an alert when your enrolled class starts.'}
+        {pushError ? <p role="alert">{pushError}</p> : null}
+        {pushState !== 'unsupported' ? (
+          <div style={{ marginTop: 'var(--space-3)' }}>
+            <Button size="sm" variant="secondary" disabled={pushState === 'busy'} onClick={() => void togglePush()}>
+              {pushState === 'on' ? 'Disable phone notifications' : 'Enable phone notifications'}
+            </Button>
+          </div>
+        ) : null}
+      </Alert>
+
+      {belowMinimum || weakSubjects.length > 0 ? (
+        <Alert tone="error" title="Low attendance alert" icon={<AlertTriangle size={20} />}>
+          {belowMinimum ? (
+            <p>Your overall attendance is {formatPercent(percentage, 1)}. The required minimum is {formatPercent(minimum, 1)}.</p>
+          ) : null}
+          {weakSubjects.length > 0 ? (
+            <p>
+              Below minimum in {weakSubjects.map((subject) =>
+                `${subject.subjectName} (${formatPercent(subject.percentage, 1)})`,
+              ).join(', ')}.
+            </p>
+          ) : null}
+          <div style={{ marginTop: 'var(--space-3)' }}>
+            <ButtonLink to={paths.student.attendanceHistory} size="sm" variant="secondary">
+              View attendance history
+            </ButtonLink>
+          </div>
+        </Alert>
+      ) : null}
 
       {health.data?.dependencies.aiService === 'down' ? (
         <Alert tone="error" title="Face verification is temporarily unavailable">

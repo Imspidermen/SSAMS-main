@@ -2,18 +2,21 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './utils/logger';
 import { prisma } from './db/prisma';
+import { startLowAttendanceEmails } from './services/lowAttendanceEmailService';
 
 async function main() {
   const app = createApp();
 
   await prisma.$connect();
   logger.info('Connected to PostgreSQL');
+  const stopLowAttendanceEmails = startLowAttendanceEmails();
 
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     logger.info(`SSAMS backend listening on http://0.0.0.0:${env.PORT} [${env.NODE_ENV}]`);
   });
 
   const shutdown = async (signal: string) => {
+    stopLowAttendanceEmails();
     logger.info(`Received ${signal}, shutting down gracefully...`);
     server.close(async () => {
       await prisma.$disconnect();

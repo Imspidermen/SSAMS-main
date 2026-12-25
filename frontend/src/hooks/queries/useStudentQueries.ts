@@ -20,6 +20,7 @@ export function useMyAttendance(enabled = true) {
     queryKey: queryKeys.student.attendance,
     queryFn: studentService.getMyAttendance,
     staleTime: 30_000,
+    refetchInterval: 30_000,
     enabled,
   });
 }
@@ -29,6 +30,7 @@ export function useMyHistory(enabled = true) {
     queryKey: queryKeys.student.history,
     queryFn: studentService.getMyHistory,
     staleTime: 30_000,
+    refetchInterval: 30_000,
     enabled,
   });
 }

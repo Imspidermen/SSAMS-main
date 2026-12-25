@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, Copy, Info, RotateCcw, UserPlus } from 'lucide-react';
+import { BookOpen, Check, Copy, RotateCcw, UserPlus } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -20,23 +20,13 @@ import {
   useDepartments,
   useSubjects,
   useTeachers,
+  useUpdateTeacher,
 } from '@/hooks/queries/useAdminQueries';
 import { DEFAULT_PAGE_SIZE } from '@/utils/constants';
 import { describeApiError, isApiError } from '@/utils/apiError';
 import { formatDate, formatNumber } from '@/utils/format';
 import type { Teacher } from '@/types';
 
-/**
- * Teacher management.
- *
- * Backed by POST /admin/teachers and GET /admin/teachers (search + pagination).
- * Subject assignment uses POST /admin/subjects/assign-teacher.
- *
- * BACKEND GAP: there is no `PATCH /admin/teachers/:id` and no deactivate
- * endpoint (the validator `updateTeacherSchema` exists but is not routed), so
- * this page offers view + assign only. Editing/deactivating teachers is listed
- * in API_CONTRACT.md - no non-functional buttons are rendered here.
- */
 export function TeachersPage() {
   const toast = useToast();
   const [search, setSearch] = useState('');
@@ -44,6 +34,7 @@ export function TeachersPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<Teacher>();
   const [viewing, setViewing] = useState<Teacher | null>(null);
   const [assigning, setAssigning] = useState<Teacher | null>(null);
   const [assignSubjectId, setAssignSubjectId] = useState<string>('');
@@ -58,6 +49,8 @@ export function TeachersPage() {
   const allTeachers = useTeachers({ page: 1, pageSize: 100 });
 
   const createTeacher = useCreateTeacher();
+  const updateTeacher = useUpdateTeacher();
+  const teacherSaving = createTeacher.isPending || updateTeacher.isPending;
   const assignSubject = useAssignTeacherSubject();
 
   useEffect(() => {
@@ -126,6 +119,7 @@ export function TeachersPage() {
           <Button size="sm" variant="secondary" onClick={() => setViewing(teacher)}>
             View
           </Button>
+          <Button size="sm" variant="secondary" onClick={() => openEdit(teacher)}>Edit</Button>
           <Button
             size="sm"
             variant="soft"
@@ -142,10 +136,27 @@ export function TeachersPage() {
     },
   ];
 
+  function openEdit(teacher: Teacher) {
+    setFormError(null);
+    setFormFieldErrors(undefined);
+    setEditing(teacher);
+    setCreateOpen(true);
+  }
+
   const handleCreate = async (payload: Parameters<typeof createTeacher.mutateAsync>[0]) => {
     setFormError(null);
     setFormFieldErrors(undefined);
     try {
+      if (editing) {
+        const saved = await updateTeacher.mutateAsync({
+          id: editing.id,
+          payload: { ...payload, phone: payload.phone ?? '', designation: payload.designation ?? '' },
+        });
+        toast.success('Teacher updated', saved.fullName);
+        setCreateOpen(false);
+        setEditing(undefined);
+        return;
+      }
       const result = await createTeacher.mutateAsync(payload);
       if (result.temporaryPassword) {
         setTemporaryPassword(result.temporaryPassword);
@@ -196,18 +207,11 @@ export function TeachersPage() {
         title="Teachers"
         subtitle="Create teaching staff accounts and assign them the subjects they can run attendance for."
         actions={
-          <Button icon={<UserPlus size={16} />} onClick={() => setCreateOpen(true)}>
+          <Button icon={<UserPlus size={16} />} onClick={() => { setEditing(undefined); setCreateOpen(true); }}>
             Add teacher
           </Button>
         }
       />
-
-      <Alert tone="info" title="Editing and deactivating teachers" icon={<Info size={17} />}>
-        The backend currently exposes create, list and subject-assignment for teachers only. Edit and
-        deactivate endpoints are documented as required additions in{' '}
-        <code className="text-mono">frontend/API_CONTRACT.md</code>, so those controls are not shown
-        here rather than pretending to work.
-      </Alert>
 
       <Card flush>
         <DataTable
@@ -296,6 +300,7 @@ export function TeachersPage() {
                 <Button variant="secondary" size="sm" onClick={() => setViewing(teacher)}>
                   View
                 </Button>
+                <Button variant="secondary" size="sm" onClick={() => openEdit(teacher)}>Edit</Button>
                 <Button
                   variant="soft"
                   size="sm"
@@ -314,17 +319,17 @@ export function TeachersPage() {
       <Modal
         open={createOpen}
         onClose={() => {
-          if (createTeacher.isPending) return;
+          if (teacherSaving) return;
           setCreateOpen(false);
+          setEditing(undefined);
           setFormError(null);
           setFormFieldErrors(undefined);
         }}
-        title="Add teacher"
-        description="Creates a staff login and academic profile."
+        title={editing ? 'Edit teacher' : 'Add teacher'}
         size="lg"
-        dismissible={!createTeacher.isPending}
+        dismissible={!teacherSaving}
       >
-        {formError ? <Alert tone="error" title="Could not create teacher">{formError}</Alert> : null}
+        {formError ? <Alert tone="error" title="Could not save teacher">{formError}</Alert> : null}
         {Object.keys(formFieldErrors ?? {}).length > 0 ? (
           <Alert tone="error" title="The server rejected some values">
             {Object.entries(formFieldErrors ?? {})
@@ -333,11 +338,13 @@ export function TeachersPage() {
           </Alert>
         ) : null}
         <TeacherForm
+          key={editing?.id ?? 'new'}
+          teacher={editing}
           departments={departments.data ?? []}
           isDepartmentsLoading={departments.isPending}
-          isSubmitting={createTeacher.isPending}
+          isSubmitting={teacherSaving}
           onSubmit={(payload) => void handleCreate(payload)}
-          onCancel={() => setCreateOpen(false)}
+          onCancel={() => { setCreateOpen(false); setEditing(undefined); setFormError(null); setFormFieldErrors(undefined); }}
         />
       </Modal>
 

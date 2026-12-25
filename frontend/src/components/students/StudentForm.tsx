@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { RawSelect } from '@/components/ui/Select';
+import { Switch } from '@/components/ui/Switch';
 import { studentSchema, toStudentPayload, type StudentFormValues } from '@/validators/student.schema';
 import { SEMESTERS, SECTIONS, academicYearOptions } from '@/utils/constants';
 import type { Department, Student } from '@/types';
@@ -33,6 +34,7 @@ function defaultValuesFor(mode: 'create' | 'edit', student?: Student | null): St
     return {
       fullName: student.fullName,
       email: student.user?.email ?? '',
+      lowAttendanceEmailsEnabled: student.lowAttendanceEmailsEnabled ?? false,
       studentCode: student.studentCode,
       rollNumber: student.rollNumber,
       phone: student.phone ?? '',
@@ -46,6 +48,7 @@ function defaultValuesFor(mode: 'create' | 'edit', student?: Student | null): St
   return {
     fullName: '',
     email: '',
+    lowAttendanceEmailsEnabled: false,
     studentCode: '',
     rollNumber: '',
     phone: '',
@@ -155,6 +158,12 @@ export function StudentForm({
             />
           </Field>
         </div>
+        <Switch
+          id="student-low-attendance-emails"
+          label="Email low-attendance alerts"
+          description="Enable only after confirming this email address with the student."
+          {...register('lowAttendanceEmailsEnabled')}
+        />
       </section>
 
       <section className="form-section">
@@ -257,36 +266,31 @@ export function StudentForm({
         </div>
       </section>
 
-      {mode === 'create' ? (
-        <section className="form-section">
-          <h2 className="form-section__title">Initial password</h2>
+      <section className="form-section">
+        <h2 className="form-section__title">{mode === 'create' ? 'Initial password' : 'Change login password'}</h2>
+        {mode === 'create' ? (
           <Alert tone="info" title="Optional">
             Leave blank and the backend generates a temporary password, which is shown once after
             the student is created. The account is then flagged to change it on first sign-in.
           </Alert>
-          <div className="form-grid">
-            <Field label="Temporary password" htmlFor="student-password"
-              error={errors.password?.message} hint="At least 8 characters.">
-              <Input
-                id="student-password"
-                type="text"
-                autoComplete="new-password"
-                placeholder="Leave blank to auto-generate"
-                invalid={Boolean(errors.password)}
-                {...register('password')}
-              />
-            </Field>
-          </div>
-        </section>
-      ) : null}
-
-      {mode === 'edit' ? (
-        <Alert tone="warning" icon={<AlertTriangle size={17} />} title="Password changes">
-          A student’s password cannot be changed from this form. The backend exposes
-          <code className="text-mono"> POST /auth/change-password</code> for the account owner; an
-          admin password-reset endpoint is listed as a gap in API_CONTRACT.md.
-        </Alert>
-      ) : null}
+        ) : null}
+        <div className="form-grid">
+          <Field
+            label={mode === 'create' ? 'Initial password' : 'New password'}
+            htmlFor="student-password"
+            error={errors.password?.message}
+            hint={mode === 'create' ? 'At least 8 characters.' : 'At least 8 characters. Leave blank to keep the current password.'}
+          >
+            <Input
+              id="student-password"
+              type="password"
+              autoComplete="new-password"
+              invalid={Boolean(errors.password)}
+              {...register('password')}
+            />
+          </Field>
+        </div>
+      </section>
 
       {serverError ? <Alert tone="error" title="Could not save">{serverError}</Alert> : null}
 

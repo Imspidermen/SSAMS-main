@@ -12,28 +12,13 @@ export const me = asyncHandler(async (req: Request, res: Response) => {
 
 export const myAttendance = asyncHandler(async (req: Request, res: Response) => {
   const student = await studentService.getStudentByUserId(req.user!.id);
-  const [overall, subjectWise, history, policy] = await Promise.all([
-    studentService.getOverallAttendance(student.id),
-    studentService.getSubjectWiseAttendance(student.id),
-    studentService.getAttendanceHistory(student.id, 200),
-    getPolicy(student.departmentId),
-  ]);
-
-  const subjectWiseWithProjection = subjectWise.map((s) => ({
-    ...s,
-    classesNeededForTarget: studentService.classesNeededForTarget(
-      s.present,
-      s.total,
-      policy.minAttendancePercentage,
-    ),
-  }));
+  const policy = await getPolicy(student.departmentId);
+  const attendance = await studentService.getAttendanceOverview(student, policy.minAttendancePercentage);
 
   res.json({
     success: true,
     data: {
-      overall,
-      subjectWise: subjectWiseWithProjection,
-      history,
+      ...attendance,
       minAttendancePercentage: policy.minAttendancePercentage,
     },
   });
@@ -42,6 +27,6 @@ export const myAttendance = asyncHandler(async (req: Request, res: Response) => 
 export const myHistory = asyncHandler(async (req: Request, res: Response) => {
   const student = await prisma.student.findUnique({ where: { userId: req.user!.id } });
   if (!student) throw new NotFoundError('Student profile not found');
-  const history = await studentService.getAttendanceHistory(student.id, 500);
+  const history = await studentService.getAttendanceHistory(student, 500);
   res.json({ success: true, data: history });
 });

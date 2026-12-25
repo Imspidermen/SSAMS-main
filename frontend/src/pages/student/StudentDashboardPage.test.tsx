@@ -196,6 +196,24 @@ beforeEach(() => {
 });
 
 describe('StudentDashboardPage', () => {
+  it('highlights low attendance at the top of the dashboard', async () => {
+    renderDashboard();
+    const alert = await screen.findByText('Low attendance alert');
+    expect(alert.closest('[role="alert"]') ?? alert.parentElement).toBeInTheDocument();
+    expect(screen.getByText(/Your overall attendance is 70\.0%/i)).toBeInTheDocument();
+    expect(screen.getByText(/Below minimum in Data Structures/i)).toBeInTheDocument();
+  });
+
+  it('hides the low attendance alert when all requirements are met', async () => {
+    mocks.attendance.current = overview({
+      overall: { total: 10, present: 10, absent: 0, percentage: 100 },
+      subjectWise: [],
+    });
+    renderDashboard();
+    await screen.findByLabelText(/overall attendance: 100\.0 percent/i);
+    expect(screen.queryByText('Low attendance alert')).not.toBeInTheDocument();
+  });
+
   it('shows the attendance percentage computed by the backend', async () => {
     renderDashboard();
 

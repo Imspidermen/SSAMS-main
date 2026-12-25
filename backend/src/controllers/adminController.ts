@@ -25,6 +25,32 @@ export const listDepartments = asyncHandler(async (_req: Request, res: Response)
   res.json({ success: true, data: await adminService.listDepartments() });
 });
 
+function updateRecord(
+  entityType: string,
+  action: string,
+  update: (id: string, data: Request['body']) => Promise<{ id: string }>,
+) {
+  return asyncHandler(async (req: Request, res: Response) => {
+    const record = await update(req.params.id, req.body);
+    await recordAudit({ userId: req.user!.id, action, entityType, entityId: record.id });
+    res.json({ success: true, data: record });
+  });
+}
+
+export const updateDepartment = updateRecord('Department', 'DEPARTMENT_UPDATED', adminService.updateDepartment);
+export const updateCourse = updateRecord('Course', 'COURSE_UPDATED', adminService.updateCourse);
+export const updateSubject = updateRecord('Subject', 'SUBJECT_UPDATED', adminService.updateSubject);
+export const updateTeacher = updateRecord('Teacher', 'TEACHER_UPDATED', adminService.updateTeacher);
+export const updateTeacherAssignment = updateRecord('TeacherSubject', 'TEACHER_SUBJECT_UPDATED',
+  (id, body) => adminService.updateTeacherAssignment(id, body.section));
+export const removeTeacherAssignment = updateRecord('TeacherSubject', 'TEACHER_SUBJECT_REMOVED',
+  adminService.removeTeacherAssignment);
+export const endStudentEnrollment = updateRecord('StudentSubjectEnrollment', 'STUDENT_UNENROLLED',
+  adminService.endStudentEnrollment);
+export const listSubjectMembers = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await adminService.listSubjectMembers(req.params.id) });
+});
+
 // Courses
 export const createCourse = asyncHandler(async (req: Request, res: Response) => {
   const course = await adminService.createCourse(req.body);
@@ -131,6 +157,13 @@ export const listStudents = asyncHandler(async (req: Request, res: Response) => 
     section,
   });
   res.json({ success: true, data: result });
+});
+export const getStudent = asyncHandler(async (req: Request, res: Response) => {
+  const data = await prisma.student.findUniqueOrThrow({
+    where: { id: req.params.id },
+    include: { department: true, faceProfile: true, user: { select: { email: true, isActive: true } } },
+  });
+  res.json({ success: true, data });
 });
 export const updateStudent = asyncHandler(async (req: Request, res: Response) => {
   const student = await adminService.updateStudent(req.params.id, req.body);

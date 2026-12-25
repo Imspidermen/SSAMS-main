@@ -64,8 +64,6 @@ export function StudentFormPage({ mode }: StudentFormPageProps) {
     try {
       if (isEdit && id) {
         const updatePayload: UpdateStudentRequest = { ...payload };
-        // The backend ignores `password` on update; omit it to stay explicit.
-        delete updatePayload.password;
         const updated = await updateStudent.mutateAsync({ id, payload: updatePayload });
         toast.success('Student updated', `${updated.fullName}’s details were saved.`);
         navigate(paths.admin.studentDetail(updated.id), { replace: true });

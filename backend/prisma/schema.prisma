@@ -100,6 +100,7 @@ model User {
   refreshTokens        RefreshToken[]
   passwordResetTokens  PasswordResetToken[]
   notifications        Notification[]
+  pushSubscriptions    PushSubscription[]
   auditLogs            AuditLog[]
 
   @@index([role])
@@ -227,6 +228,9 @@ model Student {
   section        String
   academicYear   String
   status         StudentStatus @default(ACTIVE)
+  lowAttendanceEmailsEnabled Boolean @default(false)
+  lowAttendanceEmailSentAt DateTime?
+  lowAttendanceEmailRetryAt DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -500,6 +504,20 @@ model Notification {
 
   @@index([userId, isRead])
   @@map("notifications")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 model AuditLog {

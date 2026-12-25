@@ -12,6 +12,7 @@ export const studentSchema = z.object({
     .min(2, 'Full name must be at least 2 characters')
     .max(120, 'Full name is too long'),
   email: z.string().trim().min(1, 'Email is required').email('Enter a valid email address'),
+  lowAttendanceEmailsEnabled: z.boolean().optional(),
   studentCode: z
     .string()
     .trim()
@@ -57,6 +58,7 @@ export function toStudentPayload(values: StudentFormValues) {
   return {
     fullName: values.fullName.trim(),
     email: values.email.trim().toLowerCase(),
+    lowAttendanceEmailsEnabled: values.lowAttendanceEmailsEnabled,
     studentCode: values.studentCode.trim(),
     rollNumber: values.rollNumber.trim(),
     phone: values.phone?.trim() ? values.phone.trim() : undefined,

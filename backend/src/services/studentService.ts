@@ -1,7 +1,8 @@
 import { prisma } from '../db/prisma';
 import { NotFoundError } from '../utils/errors';
-import { getPolicy } from './adminService';
+import type { AttendanceStatus, Student } from '@prisma/client';
 import { classesNeededForTarget, attendancePercentage } from '../utils/attendanceMath';
+import { finishedAttendanceSession } from '../utils/attendanceSessionFilters';
 
 export async function getStudentByUserId(userId: string) {
   const student = await prisma.student.findUnique({
@@ -12,68 +13,94 @@ export async function getStudentByUserId(userId: string) {
   return student;
 }
 
-export interface SubjectAttendanceSummary {
-  subjectId: string;
-  subjectName: string;
-  subjectCode: string;
-  present: number;
-  absent: number;
-  total: number;
-  percentage: number;
-  belowThreshold: boolean;
-}
+type AttendanceStudent = Pick<Student, 'id' | 'semester' | 'section'>;
 
-export async function getSubjectWiseAttendance(
-  studentId: string,
-): Promise<SubjectAttendanceSummary[]> {
-  const policy = await getPolicy();
+async function getAttendanceRows(student: AttendanceStudent) {
   const enrollments = await prisma.studentSubjectEnrollment.findMany({
-    where: { studentId, active: true },
+    where: { studentId: student.id, active: true },
     include: { subject: true },
   });
 
-  const results: SubjectAttendanceSummary[] = [];
-  for (const enrollment of enrollments) {
-    const records = await prisma.attendanceRecord.findMany({
-      where: { studentId, session: { subjectId: enrollment.subjectId } },
-      select: { status: true },
-    });
-    const total = records.length;
-    const present = records.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
-    const absent = total - present;
-    const percentage = total > 0 ? Math.round((present / total) * 1000) / 10 : 0;
-    results.push({
-      subjectId: enrollment.subjectId,
-      subjectName: enrollment.subject.name,
-      subjectCode: enrollment.subject.code,
-      present,
-      absent,
-      total,
-      percentage,
-      belowThreshold: total > 0 && percentage < policy.minAttendancePercentage,
-    });
-  }
-  return results;
-}
-
-export async function getOverallAttendance(studentId: string) {
-  const [total, present] = await Promise.all([
-    prisma.attendanceRecord.count({ where: { studentId } }),
-    prisma.attendanceRecord.count({ where: { studentId, status: { in: ['PRESENT', 'LATE'] } } }),
-  ]);
-  const percentage = total > 0 ? Math.round((present / total) * 1000) / 10 : 0;
-  return { total, present, absent: total - present, percentage };
-}
-
-export async function getAttendanceHistory(studentId: string, limit = 100) {
-  return prisma.attendanceRecord.findMany({
-    where: { studentId },
-    include: {
-      session: { include: { subject: true, classroom: true, teacher: true } },
+  const sessions = await prisma.attendanceSession.findMany({
+    where: {
+      OR: [
+        { attendanceRecords: { some: { studentId: student.id } } },
+        {
+          semester: student.semester,
+          section: student.section,
+          AND: [
+            finishedAttendanceSession(),
+            {
+              OR: enrollments.map(({ subjectId, enrolledAt }) => ({
+                subjectId,
+                startTime: { gte: enrolledAt },
+              })),
+            },
+          ],
+        },
+      ],
     },
-    orderBy: { markedAt: 'desc' },
-    take: limit,
+    include: {
+      subject: true,
+      classroom: true,
+      teacher: true,
+      attendanceRecords: { where: { studentId: student.id } },
+    },
   });
+
+  // An eligible class without a saved mark counts as absent once it ends.
+  const rows = sessions.map(({ attendanceRecords: [record], ...session }) => ({
+    ...(record ?? {
+      id: `absent-${session.id}`,
+      sessionId: session.id,
+      studentId: student.id,
+      status: 'ABSENT' as const,
+      markedAt: session.startTime,
+      faceVerified: false,
+      faceScore: null,
+      livenessVerified: false,
+      blinkVerified: false,
+      locationVerified: false,
+      locationAccuracyM: null,
+      distanceFromCenterM: null,
+      verificationMetadata: null,
+      createdAt: session.endTime,
+      updatedAt: session.endTime,
+    }),
+    session,
+  }));
+  rows.sort((a, b) => b.markedAt.getTime() - a.markedAt.getTime());
+  return { enrollments, rows };
 }
 
-export { classesNeededForTarget, attendancePercentage };
+function summarize(rows: { status: AttendanceStatus }[]) {
+  const total = rows.length;
+  const present = rows.filter(({ status }) => status === 'PRESENT' || status === 'LATE').length;
+  return { total, present, absent: total - present, percentage: attendancePercentage(present, total) };
+}
+
+export async function getAttendanceOverview(student: Student, minPercentage: number) {
+  const { enrollments, rows } = await getAttendanceRows(student);
+  const subjectWise = enrollments.map(({ subject }) => {
+    const summary = summarize(rows.filter(({ session }) => session.subjectId === subject.id));
+    return {
+      subjectId: subject.id,
+      subjectName: subject.name,
+      subjectCode: subject.code,
+      ...summary,
+      belowThreshold: summary.total > 0 && summary.percentage < minPercentage,
+      classesNeededForTarget: classesNeededForTarget(summary.present, summary.total, minPercentage),
+    };
+  });
+  return { overall: summarize(rows), subjectWise, history: rows.slice(0, 200) };
+}
+
+export async function getAttendanceHistory(student: Student, limit = 100) {
+  const { rows } = await getAttendanceRows(student);
+  return rows.slice(0, limit);
+}
+
+export async function getOverallAttendance(student: AttendanceStudent) {
+  const { rows } = await getAttendanceRows(student);
+  return summarize(rows);
+}

@@ -39,6 +39,15 @@ const envSchema = z.object({
   VERIFICATION_SESSION_TTL_MINUTES: z.coerce.number().default(5),
   MAX_VERIFICATION_ATTEMPTS: z.coerce.number().default(3),
 
+  SMTP_HOST: z.string().trim().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM: z.union([z.string().email(), z.literal('')]).optional(),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:admin@example.com'),
+
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().default(8),
   LOGIN_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().default(15),
   ATTENDANCE_RATE_LIMIT_MAX: z.coerce.number().default(20),

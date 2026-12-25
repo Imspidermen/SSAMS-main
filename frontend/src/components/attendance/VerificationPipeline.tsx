@@ -138,6 +138,11 @@ export function VerificationPipeline({ session, onCompleted, onClosed }: Verific
       setStepError(message);
 
       switch (code) {
+        case 'FACE_NOT_RECOGNIZED':
+          setStepError('Face not match. Attendance was not recorded. Please use your own enrolled face and try again.');
+          setStage('face');
+          return;
+
         case 'SESSION_EXPIRED':
         case 'SESSION_NOT_FOUND':
           setBlock({

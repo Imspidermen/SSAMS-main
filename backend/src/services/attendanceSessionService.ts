@@ -1,6 +1,8 @@
 import { prisma } from '../db/prisma';
 import { ForbiddenError, NotFoundError, ValidationError } from '../utils/errors';
 import { getPolicy } from './adminService';
+import { sendSessionPush } from './pushService';
+import { logger } from '../utils/logger';
 
 export interface StartSessionInput {
   teacherUserId: string;
@@ -18,17 +20,17 @@ export async function startSession(input: StartSessionInput) {
   const teacher = await prisma.teacher.findUnique({ where: { userId: input.teacherUserId } });
   if (!teacher) throw new NotFoundError('Teacher profile not found');
 
-  const assignment = await prisma.teacherSubject.findFirst({
+  const assignments = await prisma.teacherSubject.findMany({
     where: { teacherId: teacher.id, subjectId: input.subjectId },
     include: { subject: { select: { semester: true } } },
   });
-  if (!assignment) {
+  if (assignments.length === 0) {
     throw new ForbiddenError('You are not assigned to teach this subject', 'NOT_ASSIGNED');
   }
-  if (assignment.section && assignment.section !== input.section) {
+  if (!assignments.some(({ section }) => !section || section === input.section)) {
     throw new ForbiddenError('You are not assigned to teach this section', 'NOT_ASSIGNED');
   }
-  if (assignment.subject.semester !== input.semester) {
+  if (assignments[0].subject.semester !== input.semester) {
     throw new ForbiddenError('This subject is not assigned to the selected semester', 'NOT_ASSIGNED');
   }
 
@@ -44,7 +46,7 @@ export async function startSession(input: StartSessionInput) {
   const startTime = new Date();
   const endTime = new Date(startTime.getTime() + duration * 60_000);
 
-  return prisma.attendanceSession.create({
+  const session = await prisma.attendanceSession.create({
     data: {
       subjectId: input.subjectId,
       teacherId: teacher.id,
@@ -61,6 +63,30 @@ export async function startSession(input: StartSessionInput) {
     },
     include: { subject: true, classroom: true },
   });
+
+  try {
+    const students = await prisma.student.findMany({
+      where: {
+        status: 'ACTIVE', semester: input.semester, section: input.section,
+        user: { isActive: true },
+        enrollments: { some: { subjectId: input.subjectId, active: true } },
+      },
+      select: { userId: true },
+    });
+    const userIds = students.map(({ userId }) => userId);
+    const title = 'Class started';
+    const message = `${session.subject.name} has started. Open SSAMS to mark your attendance.`;
+    await prisma.notification.createMany({
+      data: userIds.map((userId) => ({
+        userId, type: 'SESSION_STARTED', title, message, metadata: { sessionId: session.id },
+      })),
+    });
+    // Delivery can continue after the teacher receives the created session.
+    void sendSessionPush(userIds, title, message).catch(() => logger.warn('Class push delivery failed'));
+  } catch {
+    logger.warn({ sessionId: session.id }, 'Could not create class notifications');
+  }
+  return session;
 }
 
 export async function stopSession(sessionId: string, teacherUserId: string) {

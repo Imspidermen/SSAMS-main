@@ -23,6 +23,8 @@ import {
   useDepartments,
   usePolicy,
   useUpdatePolicy,
+  useUpdateCourse,
+  useUpdateDepartment,
 } from '@/hooks/queries/useAdminQueries';
 import {
   courseSchema,
@@ -178,6 +180,10 @@ function PolicyPanel() {
       </Card>
     );
   }
+
+  const departmentSelected = scope === 'DEPARTMENT' && Boolean(departmentId);
+  const creatingOverride = departmentSelected && policy.data.scope === 'GLOBAL';
+  const canSave = (scope === 'GLOBAL' || departmentSelected) && (isDirty || creatingOverride);
 
   return (
     <div className="stack stack-4">
@@ -368,7 +374,7 @@ function PolicyPanel() {
                 icon={<Save size={16} />}
                 isLoading={updatePolicy.isPending}
                 loadingText="Saving policy…"
-                disabled={!isDirty}
+                disabled={!canSave}
               >
                 Save policy
               </Button>
@@ -393,6 +399,12 @@ function StructurePanel() {
   const courses = useCourses();
   const createDepartment = useCreateDepartment();
   const createCourse = useCreateCourse();
+  const updateDepartment = useUpdateDepartment();
+  const updateCourse = useUpdateCourse();
+  const [editingDepartment, setEditingDepartment] = useState<string | null>(null);
+  const [editingCourse, setEditingCourse] = useState<string | null>(null);
+  const departmentPending = createDepartment.isPending || updateDepartment.isPending;
+  const coursePending = createCourse.isPending || updateCourse.isPending;
 
   const [departmentError, setDepartmentError] = useState<string | null>(null);
   const [courseError, setCourseError] = useState<string | null>(null);
@@ -409,10 +421,30 @@ function StructurePanel() {
     mode: 'onBlur',
   });
 
+  const selectDepartment = (department?: Department) => {
+    setDepartmentError(null);
+    setEditingDepartment(department?.id ?? null);
+    departmentForm.reset({ name: department?.name ?? '', code: department?.code ?? '' });
+  };
+
+  const selectCourse = (course?: Course) => {
+    setCourseError(null);
+    setEditingCourse(course?.id ?? null);
+    courseForm.reset({
+      name: course?.name ?? '',
+      code: course?.code ?? '',
+      departmentId: course?.departmentId ?? '',
+      durationSemesters: course?.durationSemesters ?? 6,
+    });
+  };
+
   const departmentColumns: DataTableColumn<Department>[] = [
     { id: 'name', header: 'Department', cell: (d) => <span className="cell-primary">{d.name}</span> },
     { id: 'code', header: 'Code', cell: (d) => <span className="text-mono">{d.code}</span> },
     { id: 'created', header: 'Added', cell: (d) => formatDate(d.createdAt), hideOn: 'tablet' },
+    { id: 'edit', header: 'Actions', cell: (d) => (
+      <Button size="sm" variant="secondary" disabled={departmentPending} onClick={() => selectDepartment(d)}>Edit</Button>
+    ) },
   ];
 
   const courseColumns: DataTableColumn<Course>[] = [
@@ -426,17 +458,23 @@ function StructurePanel() {
       cell: (c) => `${c.durationSemesters} semesters`,
       hideOn: 'tablet',
     },
+    { id: 'edit', header: 'Actions', cell: (c) => (
+      <Button size="sm" variant="secondary" disabled={coursePending} onClick={() => selectCourse(c)}>Edit</Button>
+    ) },
   ];
 
   const submitDepartment = async (values: DepartmentFormValues) => {
     setDepartmentError(null);
     try {
-      const created = await createDepartment.mutateAsync({
+      const payload = {
         name: values.name.trim(),
         code: values.code.trim().toUpperCase(),
-      });
-      toast.success('Department created', `${created.name} (${created.code}) is available.`);
-      departmentForm.reset({ name: '', code: '' });
+      };
+      const saved = editingDepartment
+        ? await updateDepartment.mutateAsync({ id: editingDepartment, payload })
+        : await createDepartment.mutateAsync(payload);
+      toast.success(editingDepartment ? 'Department updated' : 'Department created', saved.name);
+      selectDepartment();
     } catch (error) {
       setDepartmentError(describeApiError(error));
     }
@@ -445,14 +483,17 @@ function StructurePanel() {
   const submitCourse = async (values: CourseFormValues) => {
     setCourseError(null);
     try {
-      const created = await createCourse.mutateAsync({
+      const payload = {
         name: values.name.trim(),
         code: values.code.trim().toUpperCase(),
         departmentId: values.departmentId,
         durationSemesters: Number(values.durationSemesters),
-      });
-      toast.success('Course created', `${created.name} (${created.code}) is available.`);
-      courseForm.reset({ name: '', code: '', departmentId: '', durationSemesters: 6 });
+      };
+      const saved = editingCourse
+        ? await updateCourse.mutateAsync({ id: editingCourse, payload })
+        : await createCourse.mutateAsync(payload);
+      toast.success(editingCourse ? 'Course updated' : 'Course created', saved.name);
+      selectCourse();
     } catch (error) {
       setCourseError(describeApiError(error));
     }
@@ -494,13 +535,14 @@ function StructurePanel() {
               </Field>
             </div>
             <div className="toolbar__actions" style={{ alignItems: 'flex-end' }}>
+              {editingDepartment ? <Button type="button" variant="secondary" disabled={departmentPending} onClick={() => selectDepartment()}>Cancel</Button> : null}
               <Button
                 type="submit"
                 icon={<Building2 size={16} />}
-                isLoading={createDepartment.isPending}
-                loadingText="Adding…"
+                isLoading={departmentPending}
+                loadingText="Saving…"
               >
-                Add department
+                {editingDepartment ? 'Save department' : 'Add department'}
               </Button>
             </div>
           </form>
@@ -586,13 +628,14 @@ function StructurePanel() {
               </Field>
             </div>
             <div className="toolbar__actions" style={{ alignItems: 'flex-end' }}>
+              {editingCourse ? <Button type="button" variant="secondary" disabled={coursePending} onClick={() => selectCourse()}>Cancel</Button> : null}
               <Button
                 type="submit"
                 icon={<GraduationCap size={16} />}
-                isLoading={createCourse.isPending}
-                loadingText="Adding…"
+                isLoading={coursePending}
+                loadingText="Saving…"
               >
-                Add course
+                {editingCourse ? 'Save course' : 'Add course'}
               </Button>
             </div>
           </form>

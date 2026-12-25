@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BookOpen, Plus, RotateCcw, UserCog, Users, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,6 +15,7 @@ import { RawSelect } from '@/components/ui/Select';
 import { PageHeader } from '@/components/common/PageHeader';
 import { SearchInput } from '@/components/common/SearchInput';
 import { AssignTeacherDialog } from '@/components/subjects/AssignTeacherDialog';
+import { SubjectMembersDialog } from '@/components/subjects/SubjectMembersDialog';
 import { useToast } from '@/hooks/useToast';
 import {
   useAssignTeacherSubject,
@@ -24,10 +26,10 @@ import {
   useStudents,
   useSubjects,
   useTeachers,
+  useUpdateSubject,
 } from '@/hooks/queries/useAdminQueries';
 import { SEMESTERS } from '@/utils/constants';
 import { describeApiError } from '@/utils/apiError';
-import { formatNumber } from '@/utils/format';
 import { subjectSchema, toSubjectPayload, type SubjectFormValues } from '@/validators/academic.schema';
 import type { Subject } from '@/types';
 
@@ -42,11 +44,15 @@ import type { Subject } from '@/types';
  */
 export function SubjectsPage() {
   const toast = useToast();
+  const [params] = useSearchParams();
+  const studentCode = params.get('student') ?? '';
   const [search, setSearch] = useState('');
   const [departmentId, setDepartmentId] = useState('');
-  const [semester, setSemester] = useState('');
+  const [semester, setSemester] = useState(params.get('semester') ?? '');
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<Subject>();
+  const [members, setMembers] = useState<Subject | null>(null);
   const [assignTarget, setAssignTarget] = useState<Subject | null>(null);
   const [enrollTarget, setEnrollTarget] = useState<Subject | null>(null);
   const [enrollStudentId, setEnrollStudentId] = useState('');
@@ -60,9 +66,14 @@ export function SubjectsPage() {
   const departments = useDepartments();
   const courses = useCourses();
   const teachers = useTeachers({ page: 1, pageSize: 100 });
-  const students = useStudents({ page: 1, pageSize: 100, search: enrollSearch || undefined });
+  const students = useStudents({
+    page: 1, pageSize: 100, search: enrollSearch || undefined, semester: enrollTarget?.semester,
+  }, Boolean(enrollTarget));
+  const eligibleStudents = (students.data?.items ?? []).filter((student) => student.status === 'ACTIVE');
 
   const createSubject = useCreateSubject();
+  const updateSubject = useUpdateSubject();
+  const subjectSaving = createSubject.isPending || updateSubject.isPending;
   const assignSubject = useAssignTeacherSubject();
   const enrollStudent = useEnrollStudentSubject();
 
@@ -72,6 +83,12 @@ export function SubjectsPage() {
       setEnrollSearch('');
     }
   }, [enrollTarget]);
+
+  const openEnrollment = (subject: Subject) => {
+    setEnrollSearch(studentCode);
+    setEnrollStudentId('');
+    setEnrollTarget(subject);
+  };
 
   const {
     register,
@@ -94,16 +111,21 @@ export function SubjectsPage() {
   useEffect(() => {
     if (createOpen) {
       reset({
-        name: '',
-        code: '',
-        departmentId: departmentId || '',
-        courseId: '',
-        semester: semester ? Number(semester) : 1,
-        credits: 4,
+        name: editing?.name ?? '',
+        code: editing?.code ?? '',
+        departmentId: editing?.departmentId ?? departmentId,
+        courseId: editing?.courseId ?? '',
+        semester: editing?.semester ?? (semester ? Number(semester) : 1),
+        credits: editing?.credits ?? 4,
       });
       setFormError(null);
     }
-  }, [createOpen, departmentId, semester, reset]);
+  }, [createOpen, editing, departmentId, semester, reset]);
+
+  const openSubjectForm = (subject?: Subject) => {
+    setEditing(subject);
+    setCreateOpen(true);
+  };
 
   const filtered = useMemo(() => {
     const items = subjects.data ?? [];
@@ -157,10 +179,12 @@ export function SubjectsPage() {
       className: 'cell-actions',
       cell: (subject) => (
         <div className="row-actions">
+          <Button size="sm" variant="secondary" onClick={() => openSubjectForm(subject)}>Edit</Button>
+          <Button size="sm" variant="secondary" onClick={() => setMembers(subject)}>Manage enrolments</Button>
           <Button size="sm" variant="secondary" icon={<UserCog size={14} />} onClick={() => setAssignTarget(subject)}>
             Assign teacher
           </Button>
-          <Button size="sm" variant="soft" icon={<Users size={14} />} onClick={() => setEnrollTarget(subject)}>
+          <Button size="sm" variant="soft" icon={<Users size={14} />} onClick={() => openEnrollment(subject)}>
             Enrol student
           </Button>
         </div>
@@ -171,8 +195,11 @@ export function SubjectsPage() {
   const handleCreate = async (values: SubjectFormValues) => {
     setFormError(null);
     try {
-      const created = await createSubject.mutateAsync(toSubjectPayload(values));
-      toast.success('Subject created', `${created.name} (${created.code}) is now available.`);
+      const payload = toSubjectPayload(values);
+      const saved = editing
+        ? await updateSubject.mutateAsync({ id: editing.id, payload: { ...payload, courseId: payload.courseId ?? null } })
+        : await createSubject.mutateAsync(payload);
+      toast.success(editing ? 'Subject updated' : 'Subject created', saved.name);
       setCreateOpen(false);
     } catch (error) {
       setFormError(describeApiError(error));
@@ -216,7 +243,7 @@ export function SubjectsPage() {
         title="Subjects"
         subtitle="Create subjects, assign the teacher responsible for them and enrol the students who attend."
         actions={
-          <Button icon={<Plus size={16} />} onClick={() => setCreateOpen(true)}>
+          <Button icon={<Plus size={16} />} onClick={() => openSubjectForm()}>
             Add subject
           </Button>
         }
@@ -240,7 +267,7 @@ export function SubjectsPage() {
               : 'Create a subject so teachers can open attendance sessions for it.'
           }
           emptyActionLabel={hasFilters ? undefined : 'Add subject'}
-          onEmptyAction={hasFilters ? undefined : () => setCreateOpen(true)}
+          onEmptyAction={hasFilters ? undefined : () => openSubjectForm()}
           toolbar={
             <div className="toolbar">
               <SearchInput
@@ -329,10 +356,12 @@ export function SubjectsPage() {
                 </div>
               </dl>
               <div className="card-list__actions">
+                <Button size="sm" variant="secondary" onClick={() => openSubjectForm(subject)}>Edit</Button>
+                <Button size="sm" variant="secondary" onClick={() => setMembers(subject)}>Manage enrolments</Button>
                 <Button variant="secondary" size="sm" icon={<UserCog size={14} />} onClick={() => setAssignTarget(subject)}>
                   Assign teacher
                 </Button>
-                <Button variant="soft" size="sm" icon={<Users size={14} />} onClick={() => setEnrollTarget(subject)}>
+                <Button variant="soft" size="sm" icon={<Users size={14} />} onClick={() => openEnrollment(subject)}>
                   Enrol student
                 </Button>
               </div>
@@ -344,22 +373,22 @@ export function SubjectsPage() {
       {/* Create subject */}
       <Modal
         open={createOpen}
-        onClose={() => !createSubject.isPending && setCreateOpen(false)}
-        title="Add subject"
+        onClose={() => !subjectSaving && setCreateOpen(false)}
+        title={editing ? 'Edit subject' : 'Add subject'}
         description="Subject codes are stored upper-case and must be unique."
-        dismissible={!createSubject.isPending}
+        dismissible={!subjectSaving}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={createSubject.isPending}>
+            <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={subjectSaving}>
               Cancel
             </Button>
             <Button
               type="submit"
               form="subject-form"
-              isLoading={createSubject.isPending}
-              loadingText="Creating…"
+              isLoading={subjectSaving}
+              loadingText="Saving…"
             >
-              Create subject
+              {editing ? 'Save changes' : 'Create subject'}
             </Button>
           </>
         }
@@ -426,6 +455,8 @@ export function SubjectsPage() {
         onSubmit={(values) => void handleAssign(values)}
       />
 
+      {members ? <SubjectMembersDialog subject={members} onClose={() => setMembers(null)} /> : null}
+
       {/* Enrol student */}
       <Modal
         open={enrollTarget !== null}
@@ -455,7 +486,7 @@ export function SubjectsPage() {
             label="Search students"
             placeholder="Search by name, roll number or student ID…"
             value={enrollSearch}
-            onChange={setEnrollSearch}
+            onChange={(value) => { setEnrollSearch(value); setEnrollStudentId(''); }}
           />
 
           <div className="field">
@@ -471,9 +502,9 @@ export function SubjectsPage() {
               <option value="">
                 {students.isPending
                   ? 'Loading students…'
-                  : `${formatNumber(students.data?.total ?? 0)} students available`}
+                  : 'Select an active student'}
               </option>
-              {(students.data?.items ?? []).map((student) => (
+              {eligibleStudents.map((student) => (
                 <option key={student.id} value={student.id}>
                   {student.fullName} · {student.studentCode} · Sem {student.semester} Sec {student.section}
                 </option>
@@ -485,10 +516,8 @@ export function SubjectsPage() {
             </p>
           </div>
 
-          <Alert tone="info" title="Matching class rules" icon={<BookOpen size={17} />}>
-            A session only includes students whose semester and section match the session, and who
-            are enrolled in the subject. Enrolling a student from a different class will not add them
-            to that session’s roster.
+          <Alert tone="info" title="Class roster" icon={<BookOpen size={17} />}>
+            Enrolled students join sessions for their semester and section.
           </Alert>
         </div>
       </Modal>

@@ -25,6 +25,7 @@ export function useAdminDashboard(enabled = true) {
     queryKey: queryKeys.admin.dashboard,
     queryFn: adminService.getAdminDashboard,
     staleTime: STALE_MS,
+    refetchInterval: 30_000,
     enabled,
   });
 }
@@ -173,6 +174,14 @@ export function useCreateTeacher() {
   });
 }
 
+export function useUpdateTeacher() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: CreateTeacherRequest }) => adminService.updateTeacher(id, payload),
+    onSuccess: () => void client.invalidateQueries({ queryKey: queryKeys.admin.teachersAll }),
+  });
+}
+
 export function useCreateSubject() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -180,6 +189,19 @@ export function useCreateSubject() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.subjectsAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.teacher.subjects });
+    },
+  });
+}
+
+export function useUpdateSubject() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof adminService.updateSubject>[1] }) =>
+      adminService.updateSubject(id, payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.admin.subjectsAll });
+      void client.invalidateQueries({ queryKey: queryKeys.teacher.subjects });
+      void client.invalidateQueries({ queryKey: queryKeys.reports.attendanceAll });
     },
   });
 }
@@ -204,7 +226,9 @@ export function useEnrollStudentSubject() {
       adminService.enrollStudentInSubject(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.subjectsAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.student.attendance });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.student.activeSessions });
     },
   });
 }
@@ -225,6 +249,28 @@ export function useCreateCourse() {
   return useMutation({
     mutationFn: (payload: CreateCourseRequest) => adminService.createCourse(payload),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.admin.courses }),
+  });
+}
+
+export function useUpdateDepartment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: CreateDepartmentRequest }) => adminService.updateDepartment(id, payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['admin'] });
+      void client.invalidateQueries({ queryKey: queryKeys.reports.attendanceAll });
+    },
+  });
+}
+
+export function useUpdateCourse() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: CreateCourseRequest }) => adminService.updateCourse(id, payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.admin.courses });
+      void client.invalidateQueries({ queryKey: queryKeys.admin.subjectsAll });
+    },
   });
 }
 

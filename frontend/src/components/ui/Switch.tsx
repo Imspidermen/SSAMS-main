@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import type { Tone } from '@/utils/attendance';
 import { cn } from '@/utils/cn';
 
@@ -27,10 +28,13 @@ export interface SwitchProps
 }
 
 /** Toggle switch - a styled checkbox, so it stays keyboard/screen-reader safe. */
-export function Switch({ label, description, className, id, ...rest }: SwitchProps) {
+export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
+  { label, description, className, id, ...rest },
+  ref,
+) {
   return (
     <label className={cn('switch', className)} htmlFor={id}>
-      <input type="checkbox" id={id} {...rest} />
+      <input ref={ref} type="checkbox" id={id} {...rest} />
       <span className="switch__track" aria-hidden="true">
         <span className="switch__thumb" />
       </span>
@@ -40,7 +44,7 @@ export function Switch({ label, description, className, id, ...rest }: SwitchPro
       </span>
     </label>
   );
-}
+});
 
 export interface SegmentedProps<T extends string> {
   value: T;

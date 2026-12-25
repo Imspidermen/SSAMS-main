@@ -8,6 +8,7 @@ import { env } from '../config/env';
 import { getPolicy } from './adminService';
 import { createNotification } from './notificationService';
 import { recordAudit } from './auditService';
+import { logger } from '../utils/logger';
 
 const CHALLENGE_POOL = ['TURN_LEFT', 'TURN_RIGHT'] as const;
 
@@ -209,11 +210,30 @@ export async function verifyFaceStep(input: {
   });
 
   if (!result.match) {
+    if (verification.faceScore === null) {
+      try {
+        const session = await prisma.attendanceSession.findUnique({
+          where: { id: verification.sessionId },
+          select: { teacher: { select: { userId: true } } },
+        });
+        if (session) {
+          await createNotification({
+            userId: session.teacher.userId,
+            type: 'ATTENDANCE_FAILED',
+            title: 'Face not matched',
+            message: 'An attendance verification did not match the student’s enrolled face. Attendance was not recorded.',
+            metadata: { sessionId: verification.sessionId, studentId: input.studentId },
+          });
+        }
+      } catch {
+        logger.warn({ verificationId: verification.id }, 'Could not notify teacher of face mismatch');
+      }
+    }
     await enforceAttemptLimit(verification.id, input.studentId);
     throw new AppError(
       'FACE_NOT_RECOGNIZED',
-      'Face could not be verified against your enrolled profile.',
-      401,
+      'Face not match. Attendance was not recorded. Please use your own enrolled face.',
+      400,
       {
         similarity: result.similarity,
         threshold: result.threshold,

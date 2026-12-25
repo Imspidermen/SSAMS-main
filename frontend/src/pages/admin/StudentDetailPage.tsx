@@ -179,6 +179,12 @@ export function StudentDetailPage() {
         ]}
         actions={
           <>
+            {isActive ? <ButtonLink
+              to={`${paths.admin.subjects}?semester=${student.semester}&student=${encodeURIComponent(student.studentCode)}`}
+              variant="secondary"
+            >
+              Enrol in subject
+            </ButtonLink> : null}
             <ButtonLink
               to={paths.admin.studentEdit(student.id)}
               variant="secondary"

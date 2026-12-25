@@ -31,7 +31,8 @@ export const createClassroomSchema = z.object({
 });
 
 export const createStudentSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
+  lowAttendanceEmailsEnabled: z.boolean().optional(),
   password: z.string().min(8).optional(),
   studentCode: z.string().min(2),
   rollNumber: z.string().min(1),
@@ -48,7 +49,7 @@ export const updateStudentSchema = createStudentSchema.partial().extend({
 });
 
 export const createTeacherSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(8).optional(),
   employeeCode: z.string().min(2),
   fullName: z.string().min(2),
@@ -62,7 +63,15 @@ export const updateTeacherSchema = createTeacherSchema.partial();
 export const assignTeacherSubjectSchema = z.object({
   teacherId: z.string().uuid(),
   subjectId: z.string().uuid(),
-  section: z.string().optional(),
+  section: z.string().trim().min(1).max(10).toUpperCase().optional(),
+});
+
+export const updateTeacherAssignmentSchema = z.object({
+  section: z.string().trim().min(1).max(10).toUpperCase().nullable(),
+});
+
+export const updateSubjectSchema = createSubjectSchema.partial().extend({
+  courseId: z.string().uuid().nullable().optional(),
 });
 
 export const enrollStudentSubjectSchema = z.object({

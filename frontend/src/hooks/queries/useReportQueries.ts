@@ -14,6 +14,7 @@ export function useAttendanceReport(filters: ReportFilters | undefined, enabled 
     queryFn: () => reportService.getAttendanceReport(filters),
     enabled,
     staleTime: 60_000,
+    refetchInterval: 30_000,
     placeholderData: (previous) => previous,
   });
 }
