@@ -1,0 +1,256 @@
+# Introduction
+## Background and Context
+Attendance is a routine academic record that influences student support, course administration and institutional reporting. In a conventional classroom, a teacher may call names or circulate a register. These methods are easy to understand, but the resulting records can be difficult to consolidate across subjects and sections. A student may also respond for another student. Digitising the register improves access to records while leaving the question of who was present unresolved.
+
+The Smart Student Attendance Management System (SSAMS) combines a role-based attendance application with location and face verification. A teacher opens a time-limited session for an assigned subject and class. An eligible student submits a location reading and completes camera checks before the server creates a record. Administrators manage academic information and policies. The design keeps the decision to record attendance on the application server.
+
+The project is implemented as a browser application, an application programming interface (API) and a separate computer-vision service. This separation makes the workflow easier to inspect. The browser captures inputs and displays progress, the application service checks permissions and session state, and the vision service analyses images. Each part can be developed and tested with its own tools.
+## Problem Statement
+Manual attendance registers require repeated data entry when teachers and administrators prepare summaries. Paper records may be incomplete, damaged or difficult to search. A simple digital form can reduce transcription work, but a student who can access the form remotely may still submit an attendance claim from outside the classroom. Shared credentials and proxy attendance create additional uncertainty.
+
+The project addresses the need for a controlled attendance workflow that relates a student to an active class session. Identity verification, a classroom geofence and short camera challenges provide several checks before a record is accepted. These checks are intended to discourage common misuse. They cannot establish physical presence with certainty because browser location data and camera inputs can be manipulated.
+
+The problem also includes management of exceptions. A legitimate student may have poor location accuracy, a camera problem or an inaccessible verification step. Teachers need a way to review their own session rosters and correct existing records with a reason. Administrators need visibility into activity and a controlled mechanism for resetting an enrolled face profile.
+## Objectives
+The primary objective was to implement a central attendance platform that supports administrators, teachers and students through separate role-specific interfaces. The application should maintain academic relationships among departments, subjects, teachers, students and classrooms so that attendance decisions can be tied to the correct class.
+
+A second objective was to verify attendance through a sequence of server-tracked checks. The sequence checks eligibility and location, compares a captured face against the student’s enrolled references, and optionally requires head movement and a blink. A short-lived verification attempt connects these checks to the student and session. A database constraint prevents duplicate records for the same pair.
+
+The remaining objectives were to make records useful after marking. Teachers should be able to inspect a roster and record corrections for their sessions. Administrators and authorised teachers should be able to request attendance reports. Notifications, audit entries, validation and automated tests support operation and review. The project also aims to run locally using documented setup procedures.
+## Scope and Boundaries
+The implemented scope covers authentication, role-based navigation, academic administration, face enrollment, attendance sessions, verification, history and reporting. Administrative screens include students, teachers, subjects, classrooms, settings and audit information. Teacher screens support session creation and review. Student screens provide enrollment, active-session access and personal attendance views.
+
+The system uses a browser camera and browser geolocation. These facilities depend on permissions, device capabilities and a suitable browser context. The platform stores numeric face embeddings and verification metadata; the vision service is designed to process raw images in memory. Biometric data remains sensitive even when images are not retained.
+
+The repository does not establish a certified anti-spoofing system, a measured deployment-wide recognition accuracy or a production-scale performance result. The project should therefore be understood as an application implementation requiring local validation before institutional adoption. Consent, retention, accessibility and alternative attendance procedures require decisions by the institution.
+## Organization of the Report
+Chapter 1 introduces the attendance problem, objectives and boundaries. Chapter 2 reviews approaches to digital attendance and explains the research concepts relevant to face embeddings, landmarks and blink detection. It relates those concepts to the choices made in SSAMS.
+
+Chapter 3 analyses the actors, requirements and feasibility of the platform. Chapter 4 describes the architecture, data flow, interactions and relational design. Chapter 5 explains the implementation of the user interfaces, API, verification workflow and vision service.
+
+Chapter 6 presents the testing approach and distinguishes available automated tests from evaluations that still need to be conducted. Chapter 7 discusses observable implementation outputs and limitations. Chapter 8 summarises the work and identifies future improvements. References and appendices provide source information, operational guidance and a practical evaluation worksheet.
+# Literature Review and Related Work
+## Attendance Recording Approaches
+Paper registers provide a visible record under a teacher’s control. Their main operational limitation is the effort required to aggregate records across classes and dates. Spreadsheet registers make sorting and calculations easier, but copies can diverge and changes may lack a consistent audit trail. Neither method independently verifies the identity of the person being recorded.
+
+Card-based and code-based approaches can reduce the time spent recording a class. A card or code establishes possession of a credential at the moment of submission. The credential may be shared, and the method can depend on readers or on teachers distributing codes. A classroom location check can add context, although location readings alone cannot prove identity.
+
+SSAMS uses a web interface to bring records into a shared database and adds an identity comparison to a location-gated workflow. The choice reduces reliance on specialised classroom readers. It introduces camera and location permissions, biometric handling and additional processing steps. Those trade-offs should be considered when comparing the system with simpler methods.
+## Face Embeddings and Verification
+An embedding is a numerical representation extracted from an image. Face verification compares a candidate representation with references associated with a claimed identity. Schroff and colleagues describe learning a face embedding space in which distances reflect similarity [1]. Their work illustrates the representation approach used in many recognition systems. SSAMS uses a different pretrained model and does not inherit the paper’s reported accuracy.
+
+The project extracts features using OpenCV’s SFace implementation [2]. MediaPipe landmarks help identify facial points for alignment [3]. A candidate embedding is compared with the stored references using cosine similarity. The maximum similarity across references is compared with a configurable threshold. The default in the project policy is 0.363, which is a decision threshold and has no direct interpretation as a probability.
+
+Verification performance depends on lighting, pose, cameras and the population being evaluated. Multiple enrollment samples can represent some variation, but they do not remove the need for local calibration. An institution should measure both false acceptance and false rejection on an appropriately consented evaluation set.
+## Facial Landmarks and Motion
+MediaPipe provides components for constructing perception pipelines [4]. Research on monocular facial surface geometry describes estimating a face mesh from a single camera image [3]. Landmarks allow the application to measure relative positions of the eyes, nose and face boundary without requiring a depth sensor.
+
+The SSAMS liveness module uses the position of the nose relative to the face edges as a proxy for horizontal head movement. It also compares interocular scale across frames and checks that enough frames contain a single face. These signals help reject a static image under the implemented rules. They do not establish that every replay or synthetic input will be detected.
+
+Blink detection can use the eye aspect ratio, which relates vertical eye distances to horizontal width. Soukupová and Čech describe a landmark-based blink detection approach [5]. SSAMS uses threshold crossings in an open, closed and reopened sequence. The implementation is a state machine and does not reproduce the paper’s complete classifier.
+## Comparison of Methods
+Table 2.1 compares the operational characteristics of several attendance approaches. The comparison is qualitative and describes typical configurations. Actual security depends on the surrounding controls and how each system is deployed.
+
+@TABLE method
+
+The comparison shows why a combination of signals was selected. Identity matching addresses a different question from a location check. Head movement and blink checks add evidence of changing camera input. None of these signals independently guarantees that the person is physically present in the classroom.
+
+The project’s contribution is the integration of these checks with academic eligibility, session state and a persistent record. This integration creates additional operational demands. The system needs a functioning vision service, a usable camera and a fresh location reading. A simpler register may be more appropriate where biometric collection is unsuitable.
+## Research Gap and Design Choice
+The literature provides methods for face representation and landmark estimation, while attendance applications also require identity management, class membership and reliable record handling. A face similarity score alone cannot determine whether a student belongs to a subject or whether a session is open. The project connects these application requirements to the verification process.
+
+The server maintains a short-lived verification attempt. Each step updates that attempt, and the final marking operation checks the required flags and session state. This design gives the application a place to enforce ordering and prevent a browser from marking attendance solely by presenting a student identifier.
+
+The design leaves several research questions open. The repository does not contain a representative field study comparing attendance completion times or error rates against a manual register. Future evaluation should measure those outcomes across devices and conditions, document failure cases and compare accessibility alternatives. Chapter 6 sets out a proposed evaluation procedure.
+# System Analysis and Requirements
+## Actors and Responsibilities
+The administrator maintains the academic environment. Administrative functions include managing students, teachers, subjects and classrooms, configuring attendance policy and reviewing audit information. An administrator can reset a face profile so that the student can enroll again. Administrative access should be restricted to authorised institutional staff.
+
+The teacher manages attendance for assigned subjects. Before creating a session, the service checks that the teacher has a matching subject assignment and, where specified, a matching section. The teacher selects a classroom and a session duration. During a session the teacher can inspect the roster and stop the session. Corrections are restricted to records belonging to the teacher’s own sessions.
+
+The student maintains a face enrollment and uses the attendance portal to view eligible active sessions. The student supplies location and camera inputs during verification and can review personal attendance history. The student role cannot create teaching sessions or manage academic policy through the protected routes.
+## Functional Requirements
+The system shall authenticate users and distinguish administrator, teacher and student roles. Protected API routes shall check the authenticated role. The system shall maintain academic records and relationships that identify a student’s subject enrollment and a teacher’s assignments. A classroom shall include coordinates and a geofence radius.
+
+The system shall allow a teacher to start a session for an assigned subject and section. A student shall be eligible to begin verification only when the session is active, the student is active, the semester and section match, and the subject enrollment is active. Existing attendance for the same student and session shall prevent a second record.
+
+The system shall evaluate a location reading and compare a face image with enrolled references. When required by session settings, the system shall also check head movement and a blink. The final operation shall verify the stored attempt before creating attendance. Teachers shall be able to inspect a roster and correct an existing record with a reason.
+## Non-Functional Requirements
+Security requirements include password hashing, authenticated routes, role checks and protection for cookie-authenticated state-changing requests. The API should validate request data and limit repeated verification requests. Sensitive values such as password hashes and face vectors should remain outside ordinary public responses.
+
+Usability depends on clear instructions during camera and location capture. The interface should communicate permission failures, expired sessions and unsuccessful checks in language that indicates what the student can do next. Users with accessibility needs or devices unable to complete the workflow require an institutional alternative.
+
+Reliability requirements include a persistent relational store, duplicate protection and consistent handling of service failures. The application should expose dependency health and retain sufficient audit information for review. Performance targets should be set after measuring end-to-end latency under realistic concurrent classroom use. The repository alone does not establish a service-level target.
+## Feasibility Study
+Technical feasibility is supported by the use of common web technologies and a locally hosted computer-vision service. React and TypeScript provide the browser interface, Express handles requests, Prisma maps relational data and PostgreSQL persists records. The Python service uses MediaPipe and OpenCV. Hardware acceleration is not required by the documented vision setup.
+
+Operational feasibility depends on the institution’s ability to manage accounts, classroom coordinates and consent. Students need suitable cameras and location access. Indoor location accuracy may be inadequate in some buildings. Teachers need a process for reviewing exceptions, and administrators need a controlled method for resetting profiles.
+
+Economic feasibility cannot be quantified from the repository because hosting prices, staffing and device availability were not supplied. Open-source components can reduce licensing expense, while hosting, maintenance, security review and support still require resources. A pilot should estimate these costs before a wider rollout.
+## Hardware and Software Requirements
+Table 3.1 records the main runtime requirements and their purpose. The versions shown follow the repository documentation and package manifests. Exact deployment requirements should be checked against the selected operating system and installed dependencies.
+
+@TABLE requirements
+
+For a local installation, the repository documents a PostgreSQL connection through the DATABASE_URL environment variable and a Python environment for the vision service. Linux hosts may require an OpenGL library for OpenCV. Browser camera and geolocation access depend on user permission and a secure context or supported local development context.
+
+The requirements specify software components rather than a guaranteed machine size. CPU capacity, memory and network needs depend on frame size, concurrent requests and deployment topology. A capacity test should record these conditions before hardware is selected for a production installation.
+# System Design
+## Architecture
+Figure 4.1 shows the main components and their communication paths. The browser communicates with the application API. The API accesses PostgreSQL and forwards image analysis requests to the private vision service. The browser does not call the vision service directly.
+
+@FIG architecture
+
+The application API owns authorization and the final attendance decision. The vision service returns detection, similarity or motion information. This boundary prevents a vision result by itself from creating an attendance record. The API combines it with the authenticated student, the class session and the stored verification state.
+
+In production mode the backend can serve the built single-page application from the same origin. The repository also provides a container configuration for PostgreSQL, the backend and the vision service. An optional tunnel exposes the application endpoint, which requires careful configuration before use with real student information.
+## Data Flow
+Figure 4.2 outlines the attendance data flow. The student first requests available sessions and submits a location reading for a selected session. The server checks eligibility and calculates distance from the classroom. A successful location check returns a verification identifier and the required challenge information.
+
+@FIG flow
+
+The browser sends a face image and, when requested, bursts of frames to the application API. The API forwards the relevant data to the vision service and updates the attempt with the results. The final request supplies the verification identifier. The API checks the attempt and creates the attendance record within a database transaction.
+
+The stored record includes verification flags and selected metadata. The service subsequently creates a notification and records an audit event. Failures before the final write return an error and do not constitute successful attendance. The notification and audit calls occur after the transaction, so their failure handling deserves separate operational testing.
+## Use Cases
+Figure 4.3 presents the principal role interactions. Each role enters through authentication. Administrators maintain academic information and policy. Teachers manage their assigned sessions and review attendance. Students enroll a face profile and complete verification for eligible sessions.
+
+@FIG usecase
+
+The use cases share a common identity service. Authorization is enforced on the API routes, while the browser routes guide users to the appropriate portal. A hidden navigation item is a usability feature and cannot replace a server-side permission check.
+
+An exception case occurs when a student cannot verify successfully. The system returns an error such as an invalid location or an unrecognised face. The student may retry within the applicable limits. A teacher can correct an existing attendance record for an owned session with a reason. The current correction model permits one correction per record.
+## Sequence of Verification
+Figure 4.4 shows the sequence of the principal verification messages. The API establishes an attempt after checking class eligibility and location. The vision service then evaluates the submitted face. Subsequent calls analyse head movement and blinking where the session requires them.
+
+@FIG sequence
+
+The API loads the attempt using both the verification identifier and the authenticated student identifier. It rejects closed or expired attempts and requires location verification. Face verification must precede the motion checks. The final marking operation checks the active session and all required flags before writing the record.
+
+The transaction checks for an existing record and writes the new record with the completed attempt state. A unique constraint on the session and student pair provides a final guard against concurrent duplicate submissions. An identified database uniqueness error is translated into a conflict response.
+## Database Design
+Figure 4.5 shows a selected entity relationship view. A user has a role-specific profile. Students belong to departments and enroll in subjects through a junction table. Teachers are linked to subjects through assignments. Attendance sessions connect a teacher, subject and classroom.
+
+@FIG er
+
+The Prisma schema defines relations and indexes for frequently queried fields. A face profile belongs to one student and can contain multiple embeddings. A verification session belongs to a student and an attendance session. An attendance record is unique for a student and session, and a correction is linked to an existing record.
+
+Policy records contain defaults for minimum attendance percentage, geofence radius, session duration, attempt limits and verification settings. Notifications belong to users. Audit entries can reference a user and an affected entity. The schema also includes refresh-token and password-reset-token records for account workflows.
+# Implementation
+## Technology and Module Layout
+The frontend is a React single-page application written in TypeScript. Vite provides the build and development tooling. React Router defines navigation, while TanStack Query supports server-state requests and caching. Forms use validation tools including Zod. The interface contains shared components for tables, dialogs, notifications and status displays.
+
+The backend uses Node.js, Express and TypeScript. Routes delegate to controllers and services. Prisma provides typed access to PostgreSQL. Validation middleware checks request payloads, and error handling converts application errors into responses. The application also includes rate limiting, security headers, cookie handling and structured logging.
+
+The Python FastAPI service exposes internal endpoints for detection, embedding extraction, face verification, liveness and blink analysis. OpenCV performs image operations and SFace inference. MediaPipe supplies landmarks. The service receives image data from the backend and is not intended to be called directly by the browser.
+## Authentication and Authorization
+The login service looks up a user by normalized email and checks account state and temporary lockout. Password verification uses the password utility backed by Argon2. After repeated failed attempts the service temporarily locks the account. Successful login resets the failure counter and creates an access token and a hashed refresh-token record.
+
+The authentication middleware accepts a bearer token or an access-token cookie. It verifies the token and attaches the user identity and role to the request. The authorization middleware compares the role against the allowed roles for a route. Cookie-authenticated state-changing requests are subject to a double-submit cross-site request forgery check.
+
+Refresh-token rotation revokes the stored token and creates a replacement. Logout revokes the presented refresh token when available. Password changes verify the current password before storing a new hash. These controls should be reviewed with deployment settings such as secure cookies, restricted origins and strong signing secrets.
+## Face Enrollment and Matching
+The enrollment service requires at least three images. It checks each image for a single face and rejects inadequate lighting or low extraction quality. After all samples have been accepted, a transaction replaces the previous embeddings and marks the profile as enrolled. An already enrolled profile must be reset by an administrator before re-enrollment.
+
+The vision service aligns the face using selected landmarks and extracts a normalized SFace feature vector. For candidate vector x and reference vector y, cosine similarity is the dot product divided by the product of their norms. Equation 5.1 states the comparison used by the implementation.
+
+@EQ cosine
+
+The service takes the best similarity across the enrolled references and compares it with the supplied threshold. The result includes a match decision and similarity score. The score is not an accuracy percentage. Raw images are processed in memory by the vision service, while numeric embeddings are stored in the database and must be protected as biometric information.
+## Geofence and Motion Checks
+The geofence utility computes great-circle distance using the Haversine formula. The server checks coordinate ranges, reported accuracy and timestamp plausibility. It compares distance against the configured radius with a tolerance capped at 30 metres. The default plausibility checks reject readings older than 60 seconds or accuracy values above 150 metres.
+
+The liveness module evaluates a burst of frames. It requires sufficient single-face visibility, checks movement variance and estimates horizontal turns using the nose position relative to the face edges. It also computes a consistency measure from variation in interocular scale. The backend issues left and right turn challenges with a blink instruction.
+
+The blink module calculates an eye aspect ratio for each usable frame and looks for an open, closed and reopened sequence. Thresholds are configurable in the vision service. These checks can reject some static presentations, but browser-supplied frames can be replayed or manipulated. Location readings can also be spoofed, so neither check should be treated as conclusive proof.
+## Reporting and Deployment
+The reporting service queries attendance records with optional filters for dates, subject, department, student or teacher. It joins student, subject, classroom and teacher information to create report rows. The query is limited to 5,000 records. Comma-separated values (CSV) export escapes values containing commas, quotes or line breaks.
+
+The root launcher coordinates build and startup tasks. The documented production command builds the frontend and backend, applies migrations, runs the vision service and can open a public tunnel. Development mode uses live reload. Docker Compose provides an optional container path with a separate database volume and service health checks.
+
+Deployment requires configuration review. Example database credentials and signing secrets in the container configuration are suitable only for setup and must be replaced for real use. A public tunnel increases exposure and should be enabled only when required. Backups, transport security, access controls and retention policies should be established before storing real student data.
+# Testing
+## Test Strategy
+The repository contains automated tests for backend utilities and attendance-session behavior, frontend components and service logic, and the Python vision service. These tests cover different layers of the system. Unit tests isolate calculations and validation, while integration tests should verify the cooperation of the API, database and vision service.
+
+Backend test files cover attendance mathematics, session behavior, geofence calculations, password utilities and tokens. Frontend tests cover authentication state, routing, login, search, validation and report services among other components. The vision suite includes image decoding, detection, embeddings, liveness and blink checks.
+
+A complete acceptance exercise should start the application with a test database and non-production accounts. The tester should record the environment, command, expected outcome and actual outcome. Camera and location scenarios require physical devices or controlled test inputs. Automated unit tests cannot establish recognition accuracy in a real classroom.
+## Test Cases
+Table 6.1 lists representative acceptance cases derived from the implemented workflow. The expected outcomes are specifications for a test run. They are not recorded observations of a classroom deployment.
+
+@TABLE tests
+
+The cases should be exercised with separate student and teacher accounts. For authorization tests, the tester should send requests directly to the API as well as using the interface. A route that is hidden in the browser must still reject an unauthorized request on the server.
+
+For duplicate submissions, the tester should issue two mark requests against the same completed verification context or otherwise exercise concurrent requests in an isolated environment. The database should contain no more than one record for the student and session pair. The test should also inspect the response and audit behavior.
+## Automated Test Coverage
+The backend and frontend package manifests expose test commands using Vitest. The vision service uses pytest. Test files in the repository provide examples of intended behavior and can be run in the corresponding component environments. A test file’s presence alone does not establish that it passed in a particular environment.
+
+The vision README describes a suite that uses bundled synthetic face fixtures and deterministic landmark sequences. Synthetic sequences are useful for checking state transitions because a continuous camera feed is unavailable in ordinary automated environments. They cannot represent the full range of real lighting, pose and device conditions.
+
+Table 6.2 summarizes the available test sources and their purpose. Record command output with the submission evidence after running the suites on the intended environment. Database-backed tests and native vision dependencies may require additional setup. Any skipped tests or dependency errors should be reported explicitly.
+
+@TABLE suites
+## Defect Analysis and Performance Plan
+Code review identifies several areas for focused testing. The current head-turn evaluator checks whether required directions occurred in the frame set; it does not establish their temporal order. The issued challenge contains both directions, so randomising their order provides limited protection unless sequence order is also checked.
+
+The verification service stores a session attempt limit, while the enforcement helper reads the current policy limit. A test should establish the intended behavior when policy changes during an active session. The correction relation is unique per attendance record, so repeated corrections should be tested and the resulting user experience documented.
+
+Performance evaluation should measure location-check latency, face inference time, frame-burst processing and the final database write separately. Record hardware, image dimensions, frame counts, concurrency and network conditions. Report median and tail latency with sample counts. No measured throughput or biometric accuracy is available from the source files reviewed for this report.
+# Results and Discussion
+## Implemented Outputs
+The repository contains three role-specific portals and a shared application API. Administrative pages cover academic management and reporting. Teacher pages support session creation, session details and roster inspection. Student pages support face enrollment, active attendance and history. These outputs can be traced to the frontend routes and corresponding backend services.
+
+The attendance workflow produces a persistent record after the required checks pass. The record stores status, timestamp, verification flags, similarity and location-related values. The teacher roster is assembled from eligible students and existing records. Students without a record appear absent in that roster view.
+
+The reporting service produces rows from stored records and can export them as CSV. Since unmarked students do not automatically receive an attendance record in the displayed roster calculation, record-based reports and roster-based absence counts may differ. A deployment should define how absences are materialized and counted before using reports for formal decisions.
+## Comparison with Existing Approaches
+The digital workflow centralises records and provides role-specific access. Compared with a paper register, it supports database queries and report generation without re-entering each marked record. Compared with a simple self-submission form, the application adds eligibility, location and face checks. These are implementation differences that can be verified in the source.
+
+The extra checks also introduce friction. A student may be unable to complete attendance because of indoor location accuracy, camera permissions or poor lighting. A paper register can continue during a network outage. A classroom deployment therefore needs a documented exception procedure and a way to review disputes.
+
+Table 7.1 summarises observable capabilities and remaining evidence needs. The table describes implemented mechanisms. It does not claim a measured improvement in speed, accuracy or fraud prevention.
+
+@TABLE outcomes
+## Security and Privacy Discussion
+The system applies role checks on protected routes and associates verification attempts with the authenticated student. The final record is guarded by a unique database constraint. Password hashing and token handling reduce exposure of account credentials when configured correctly. Security depends on the whole deployment, including secrets, transport and database access.
+
+The vision service is designed to avoid storing raw images. Numeric face embeddings and location records still constitute sensitive information. The institution should define the purpose, access permissions, retention period and deletion process for these data. A reset deletes stored embeddings for the profile, while records and audit retention require separate review.
+
+The browser remains an untrusted source of images and location readings. A sophisticated replay or synthetic input may satisfy some checks. The implemented motion and blink logic is not a certified presentation-attack detector. An accessible alternative and a human review process are important where automated decisions affect students.
+## Limitations and Interpretation
+No representative dataset, consented field trial or measured error-rate study was supplied with the project. The default similarity threshold is a starting configuration. It must not be presented as an achieved accuracy. False acceptance and false rejection should be evaluated with distinct genuine and impostor comparisons under realistic conditions.
+
+Location checks depend on browser-reported coordinates and accuracy. Indoor conditions may lead to rejection or require a wider radius. A wider radius also permits a larger physical area. The configured tolerance should be assessed against the classroom layout and the institution’s attendance policy.
+
+The source includes a public-tunnel option and development defaults. These conveniences require careful review before real deployment. The system should undergo security testing, privacy review and load testing. The current report establishes the design and source-level behavior and identifies the evidence needed for operational claims.
+## Evaluation Plan
+A pilot should recruit consenting participants and define genuine and impostor comparison pairs before collecting data. Separate calibration and evaluation groups should be used. Record camera type, lighting, pose and relevant accessibility constraints. Avoid collecting more biometric data than the evaluation requires.
+
+For each comparison, record the similarity score and decision without exposing the embedding. Calculate the false acceptance rate as accepted impostor attempts divided by all impostor attempts. Calculate the false rejection rate as rejected genuine attempts divided by all genuine attempts. Report denominators and uncertainty along with each rate.
+
+For end-to-end evaluation, measure successful completion, time to mark, retry count and reasons for failure. Compare these outcomes with the institution’s existing process using equivalent class conditions. Document outages and manual interventions. Appendix B provides a worksheet for collecting evidence without inventing results.
+# Conclusion and Future Scope
+## Summary of the Project
+SSAMS implements a web-based attendance platform that connects academic administration with session-based student verification. It provides separate interfaces for administrators, teachers and students. The application maintains academic relationships and uses a relational database for sessions, enrollments, records, notifications and audit information.
+
+The verification workflow combines server-side eligibility checks, a classroom geofence, face embedding comparison and optional motion and blink checks. A short-lived verification attempt connects the steps to the student. A transaction and a unique constraint protect the final record against duplicate submissions.
+
+The project also provides reporting and deployment support. The repository documents local startup and an optional container configuration. Automated test sources cover individual components. Field accuracy, capacity and usability still need to be measured before the system can be assessed for institutional use.
+## Future Enhancements
+The first priority is a controlled pilot with consent and a documented alternative for students who cannot use biometric verification. The pilot should establish acceptable false acceptance and rejection rates, completion times and support needs. Thresholds and geofence settings can then be adjusted using evidence from the intended environment.
+
+The motion challenge could be strengthened by checking the temporal order of requested movements and evaluating presentation-attack detection against realistic replay scenarios. Any such change should be validated independently. Better detection can increase processing time and may create accessibility barriers, so the trade-offs should be recorded.
+
+Reporting could include an explicit attendance denominator and a clear policy for unmarked absences. Correction history could support multiple reviewed amendments while preserving the original record. Operational improvements include retention controls, automated backup checks, monitoring and capacity tests.
+## Deployment Readiness
+Before deployment, the institution should configure strong signing secrets, restrict allowed origins and secure all network connections. The vision service should remain on a private network. Database credentials, access permissions and backup procedures should be reviewed. Public tunnels should be enabled only for an approved purpose.
+
+The institution should establish who may enroll or reset biometric profiles, who may inspect verification metadata and how long records are retained. Students should receive clear information about the purpose of processing and available alternatives. A process for disputes and correction requests should be communicated to teachers and students.
+
+The application should be tested on the browsers and devices that students actually use. Dependency health, response times and failure rates should be monitored during a pilot. Operational acceptance should depend on documented results and institutional approval.
+## Closing Summary
+The project demonstrates how a modular application can integrate attendance management with face and location verification. Its central design decision is to keep the attendance decision in the application service, where academic eligibility and verification state can be checked together.
+
+The implementation is useful as a foundation for a supervised pilot. The most important remaining work is empirical validation, privacy governance and operational hardening. These activities will determine whether the chosen verification steps provide an acceptable balance of reliability, usability and protection for the intended students.

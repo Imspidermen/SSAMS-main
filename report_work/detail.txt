@@ -1,0 +1,34 @@
+# System Analysis and Requirements
+## Acceptance Conditions and Exceptions
+An acceptance condition should describe the state that must hold after an action. For example, a successful session start should create an active session linked to the requesting teacher, subject and classroom. The selected semester and section should agree with the teacher assignment. A rejected request should leave the session set unchanged. Testing both the accepted and rejected cases checks the requirement more directly than inspecting a screen alone.
+
+For a student, the eligibility condition combines account status, subject enrollment, semester and section. A student can be enrolled in a subject and still belong to a different section. The verification service checks these conditions when location verification begins. A test dataset should include students with each mismatch so that one failing condition can be isolated at a time.
+
+An operational exception can occur when a student is present but cannot supply a usable camera image or location reading. The teacher should review the situation using the institution’s approved process. The application supports correction of an existing record in a teacher-owned session, but the reviewed code does not establish a general workflow for creating a missing record through that correction operation. This distinction should be resolved in the institutional procedure.
+# System Design
+## Interface Design
+Figure 4.7 is a schematic of the role portal layout. It represents the shared navigation and content areas visible in the frontend structure. The diagram is a design illustration; individual screens have their own controls and data. The role shell provides a consistent location for navigation and account actions.
+
+@FIG interface
+
+The student attendance page presents eligible sessions and opens the verification workflow. Camera and location hooks provide device inputs. A progress component communicates the steps. Error messages should explain whether the user needs to grant permission, reposition the camera or select a still-active session.
+
+Teacher screens provide session creation and session details. Administrative screens use shared tables and forms for academic records. Consistent controls reduce the amount of interface behavior a user must learn across roles. Accessibility checks should cover keyboard navigation, focus management and announcements when an error appears.
+# Implementation
+## Verification State and Failure Handling
+The verification attempt is a database object with a status, expiration time and a reference to the student and attendance session. A successful location check records the location decision and a challenge sequence. The attempt identifier is returned to the browser for subsequent requests. The identifier is meaningful only when the authenticated student owns the attempt.
+
+The face step first checks for one detected face and compares the image against stored references. A mismatch increments the attempt counter. The motion and blink steps require a previously verified face. When a failed check reaches the configured limit, the attempt is marked failed. Expired and closed attempts are rejected by the shared loader.
+
+The final marking operation checks the current attendance session and the required flags. Its transaction creates the record and changes the attempt status to completed. The database uniqueness constraint covers the student and session identifiers. Notifications and audit entries follow the transaction. A failure after the record is committed can affect the response even though the record exists, so recovery should check the stored record before retrying.
+
+The challenge sequence includes both turn directions and a blink. The current liveness analyser checks for the presence of required directions in the frame set. It does not verify the temporal order of those directions. This limitation matters when interpreting the protection supplied by the challenge.
+# Testing
+## Boundary and Regression Cases
+Location tests should exercise points at the classroom centre, near the permitted boundary and beyond the effective radius. The effective radius includes a tolerance capped at 30 metres. Separate cases should cover invalid coordinates, excessive reported accuracy, stale timestamps and timestamps too far in the future. Expected results must account for the tolerance.
+
+Face tests should distinguish a missing face, multiple faces, insufficient lighting and a similarity below the threshold. Motion tests should include a static sequence, insufficient valid frames and inconsistent scale. Blink tests should include an open-only sequence and an open–closed–open sequence. These cases exercise the implemented decisions under controlled inputs.
+
+Regression testing should include two concurrent marking requests, a session ending during verification and a policy change during an active attempt. A repeated correction should be tested because the schema allows one correction per attendance record. The frontend error-state test should verify that assistive technology can identify the alert after the interface is corrected.
+
+For each case, retain the application revision, environment, request conditions and observed response. Inspect the database when a test concerns persistence. A passed unit test establishes the specified behavior under its test conditions; it does not establish that the complete classroom workflow has passed.

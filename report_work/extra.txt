@@ -1,0 +1,72 @@
+# Introduction
+## Intended Users and Workflow
+An administrator first establishes the academic structure and assigns teachers and students to subjects. Classroom entries supply the coordinates and radius used during verification. These records provide the context for later attendance decisions. Incorrect enrollment or classroom data can prevent legitimate students from marking attendance, so setup should be reviewed before a session begins.
+
+The teacher selects the subject, section and classroom and starts a session. Students see sessions matching their enrollment and class details. A student with an enrolled face profile grants location and camera access, follows the verification prompts and submits the final request. The teacher can inspect the live roster and end the session.
+
+The student can review personal attendance history after marking. A teacher can correct an existing record with a reason when an authorised adjustment is needed. Students who cannot complete the automated process should be directed to an institutional support procedure. The application does not establish that every exception can be resolved automatically.
+# Literature Review and Related Work
+## Thresholds and Decision Errors
+A verification threshold divides similarity scores into accepted and rejected comparisons. Raising the threshold usually makes acceptance more selective. Lowering it can reduce rejection of genuine users while increasing the risk of accepting an impostor. The actual trade-off must be measured for the population and conditions in which the system is used.
+
+The SFace research describes a loss for training face recognition models on a hypersphere [6]. The project uses a pretrained model through OpenCV and does not train a new network on student data. Its application-level decision compares the extracted vector against stored references. The model’s published benchmarks cannot be transferred directly to SSAMS.
+
+An evaluation should separate threshold selection from final testing. Genuine pairs should contain different captures of the same consenting participant. Impostor pairs should compare different participants under the approved protocol. Results should include counts and conditions so that a reader can interpret the rates.
+# System Analysis and Requirements
+## Requirements Traceability
+Table 3.2 connects selected requirements to implementation locations and proposed checks. The file paths identify where the behavior can be inspected. The verification activities provide a starting point for acceptance testing and do not imply that every scenario has been executed.
+
+@TABLE trace
+
+Traceability is useful when a policy changes. For example, a change to the default geofence radius affects session setup and the location decision. A change to the match threshold affects the face comparison request. Review the configuration path and tests together to avoid a mismatch between displayed settings and server behavior.
+
+The requirements should be reviewed with teachers and administrators before a pilot. In particular, the institution must decide how late arrivals, excused absences and unsuccessful verification are handled. Those decisions influence both the data model and the interpretation of attendance percentages.
+# System Design
+## Class Responsibilities
+Figure 4.6 presents a logical class view of selected service responsibilities. The actual backend uses TypeScript modules and functions, so the diagram expresses dependencies between components rather than declaring implemented object-oriented classes. The persistence layer supplies typed access to the relational model.
+
+@FIG classes
+
+The session service manages teacher-owned sessions and roster assembly. The verification service controls the location, face and motion steps. The face service manages enrollment references. The AI client communicates with the private vision service and translates its responses into application-level results.
+
+Keeping these responsibilities separate makes it possible to test service behavior with controlled dependencies. Integration testing remains necessary because a valid response shape, network timeout or changed model can affect several components at once.
+# Implementation
+## Interface and Error Handling
+The role shells organise navigation around the current user. Shared components provide tables, dialogs, notifications and status messages. The attendance interface includes camera and location hooks and a verification pipeline display. These components help the student understand which step is active.
+
+The application uses query hooks to request server data. A successful mutation can refresh related views through the query layer. The backend remains the source of persisted attendance information. The interface should preserve useful error messages when permissions are denied or a session expires.
+
+The following excerpt illustrates the actual cosine calculation in the vision service. The surrounding function checks vector shape and zero norms before returning the bounded score.
+
+@CODE cosine
+
+The numerical clipping limits rounding excursions outside the valid cosine range. A zero-length or mismatched vector is handled separately in the source. A production review should also consider validation of vector dimensions and non-finite input values at service boundaries.
+# Testing
+## Executed Test Evidence
+The backend test command was run with a test-only database URL and temporary signing secrets. All five test files passed, with 30 tests passing. An initial run without the required environment values failed while loading the token test file. Supplying the configuration resolved that loading failure.
+
+The frontend test command ran 11 files. Ten files passed and one failed. Of 119 tests, 118 passed and one failed. The failing StateBlock test expected an element with the alert role. The rendered error state did not expose that role. The run also emitted a network-related error from the test environment.
+
+The Python vision tests completed successfully with 44 tests passing. The run reported dependency deprecation warnings from Starlette and protobuf. These results establish the outcome of the executed suites in the available environment. They do not establish end-to-end attendance accuracy or production readiness.
+
+Table 6.3 records the execution outcomes. No application source changes were made to resolve the frontend assertion during report preparation.
+
+@TABLE execution
+# Results and Discussion
+## Interpretation of Test Evidence
+The backend suite passed after configuration was supplied. Its utility and session tests provide evidence about selected code paths. The frontend failure identifies an accessibility issue in the tested error state. It should be reviewed and corrected before treating the interface as fully verified.
+
+The vision suite passed using bundled fixtures and controlled inputs. This supports the tested image-processing and state-transition behavior. Synthetic landmarks cannot demonstrate resistance to realistic presentation attacks. A separate evaluation is required for different cameras, lighting conditions and participant groups.
+
+No live classroom pilot was executed. The available evidence does not include measured completion time, false acceptance rate or false rejection rate. The report therefore presents those quantities as evaluation targets. Any future results should identify the sample, environment and protocol.
+
+The most useful next test is an integrated session using a test database and separate role accounts. It should confirm enrollment, session creation, successful marking, duplicate rejection, roster display and report export. Failure paths should be recorded alongside successful cases.
+# Conclusion and Future Scope
+## Priorities for Further Work
+The first development priority is to resolve the frontend accessibility assertion and verify the corrected error announcement with assistive technology. The application should also document the behavior when camera or location access is denied. Users need a clear route to a human reviewer.
+
+The second priority is to define absence persistence and reporting rules. The current roster derives an absent status for eligible students without records, while the report queries stored records. A consistent institutional definition is necessary before percentages can be used for academic decisions.
+
+The third priority is to conduct a privacy and security review. This should include data retention, access to embeddings, deployment secrets and the private network boundary. A controlled pilot can then evaluate practical performance and identify the highest-impact changes.
+
+Finally, regression tests should cover concurrent marking, repeated correction attempts and policy changes during active verification. Monitoring and backup restoration exercises can support reliable operation after the system is deployed.

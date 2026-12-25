@@ -1,0 +1,54 @@
+# System Analysis and Requirements
+## Data Dictionary
+Table 3.3 identifies fields that directly affect attendance decisions. The field names follow the Prisma schema. Identifiers link records across tables, while timestamps and status values describe the state of a session or attempt.
+
+@TABLE dictionary
+
+The student code is a user-facing institutional identifier. The internal student identifier links records and is distinct from the account identifier. A teacher also has an employee code and an internal identifier. Applications should use the correct identifier at each boundary rather than assuming that a roll number is globally unique.
+
+The attendance record stores a status and the time it was marked. Verification flags describe which checks passed at creation. An attendance correction stores the original status, replacement status, reason and teacher reference. This separation preserves the reason for an amendment while allowing the current status to be queried.
+# System Design
+## Verification State Transitions
+An attendance session and a verification attempt have separate lifecycles. A session can be scheduled, active, ended or cancelled in the schema. The session-start service creates an active session, and the stop operation sets the status to ended. Session queries also mark expired active sessions as ended.
+
+An attempt begins after the location check creates a server-side record. The attempt can remain in progress while face and motion flags are updated. The loader rejects an expired attempt and changes its status to expired. Reaching the policy attempt limit changes the status to failed. Successful marking changes the status to completed within the record transaction.
+
+The schema includes an in-progress attempt even when a plausible location falls outside the geofence. Its location flag is false and the location endpoint returns an error. The shared loader rejects further progression without a verified location. Retention and cleanup of abandoned attempts should be included in operational planning.
+
+The final check reloads the attendance session to verify that it is still active and within its end time. A session can end after a student begins verification. The final check therefore matters even when the initial eligibility check succeeded. Further concurrency testing should examine the interval between the final state check and the database transaction.
+# Implementation
+## Distance Calculation Example
+The geofence utility calculates the great-circle distance between two latitude and longitude pairs. It first converts angular differences to radians. The Haversine intermediate value combines the squared sine of half the latitude difference with a longitude term adjusted for the two latitudes. The resulting central angle is multiplied by an Earth radius of 6,371,000 metres.
+
+Consider an illustrative classroom radius of 100 metres and a reported accuracy of 12 metres. The implementation adds 12 metres of tolerance, giving an effective limit of 112 metres. A calculated distance of 105 metres would pass this comparison. A distance of 120 metres would fail it. These values illustrate the rule and are not measurements from a classroom.
+
+When reported accuracy is 45 metres, the added tolerance is capped at 30 metres. The effective limit becomes 130 metres. The plausibility check separately rejects accuracy above 150 metres and readings older than 60 seconds by default. It also rejects timestamps more than 10 seconds in the future.
+
+This approach provides a consistent server calculation for reported coordinates. It does not authenticate the origin of the coordinates. A controlled pilot should assess indoor accuracy and the physical area covered by each classroom radius. The radius and tolerance should be considered together when reviewing the policy.
+# Implementation
+## Request and Response Contracts
+The location request includes a session identifier, latitude, longitude, accuracy in metres and a timestamp. The validator checks coordinate ranges and positive accuracy. The service performs additional plausibility and eligibility checks. A successful response includes the verification identifier, distance, allowed radius, challenge sequence, expiry and verification requirements.
+
+The face request includes the verification identifier and an image encoded as a string. The motion and blink requests include the identifier and an array of frames. Their validators require between three and forty frames. The final mark request contains the verification identifier. The authenticated user is resolved to a student profile by the controller.
+
+The application accepts JSON request bodies up to the configured eight-megabyte limit. Frame size therefore matters even when the frame count satisfies the validator. A client should handle payload rejection, timeouts and expired attempts. It should avoid displaying a successful mark until the server returns a successful response or the stored record is confirmed.
+
+Protected routes apply role checks and verification endpoints use a rate limiter. Cookie-authenticated write requests also pass through the double-submit request forgery check. Integration tests should exercise the same origin and cookie configuration intended for deployment.
+# Testing
+## Reproducing the Test Run
+The backend test command is npm test within the backend directory. The configuration module requires a database URL and access and refresh signing secrets at import time. For the recorded run, temporary test-only values were supplied through the process environment. No production credentials were used. The test command completed with five passing files and thirty passing tests.
+
+The frontend test command is npm test within the frontend directory. The recorded run produced one failing assertion in StateBlock.test.tsx. The test expected an accessible alert role for an error state. The rendered element did not expose that role. The run also emitted a network error from the test environment. The remaining 118 tests passed.
+
+The vision command was python -m pytest -q ai-service/tests using the project virtual environment. The run passed 44 tests and reported deprecation warnings from dependencies. The suite uses bundled fixtures and controlled landmark inputs. The warnings should be reviewed during dependency maintenance.
+
+These commands were executed against the available working tree for this report. They did not launch a full classroom session or measure recognition accuracy. Reproduction should record the revision and dependency versions, because later changes can alter the result.
+# Results and Discussion
+## Interpreting Attendance Counts
+The live roster is built from active students with the matching semester, section and subject enrollment. Existing records are matched to students by identifier. A student without a record appears absent in this view. The present count includes both present and late statuses. The roster is therefore a view over eligible students and stored marks.
+
+For illustration, suppose a session has thirty eligible students and twenty-four stored records marked present or late. The roster would show twenty-four present and six absent if no other statuses were recorded. The illustrative participation percentage is 24 divided by 30, or 80 percent. This example is not a measured result from SSAMS.
+
+The report service queries stored attendance records and limits the returned set to 5,000. It does not create missing absence records through the roster calculation. Consequently, a report based only on stored records cannot automatically reproduce the illustrative denominator. A production report should define whether it counts sessions, enrolled students, excused cases and late arrivals.
+
+The administrator’s low-attendance calculation also counts stored records. Its interpretation depends on which records exist and how their statuses are classified. Before using the percentage for academic decisions, the institution should reconcile this calculation with its attendance policy and test students with missing marks.
