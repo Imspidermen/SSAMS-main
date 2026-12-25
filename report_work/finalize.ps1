@@ -21,7 +21,7 @@ try {
     }
     foreach ($name in @('TOC 1','TOC 2','TOC 3')) {
         $style = $document.Styles.Item($name)
-        $style.ParagraphFormat.SpaceAfter = 2
+        $style.ParagraphFormat.SpaceAfter = 1
         $style.ParagraphFormat.LineSpacingRule = 0
     }
     for ($i=0; $i -lt 3; $i++) {

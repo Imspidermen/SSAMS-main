@@ -5,6 +5,7 @@ from docx import Document
 from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
 from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.shared import Cm, Pt, Inches, RGBColor
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -51,8 +52,8 @@ for heading,lines in design:
         if line=='@FIG er':
             lines[j:j+1]=[
                 '@FIG er_academic',
-                'In Figure 4.6, PK identifies a primary key and FK identifies a foreign key. The labels 1, 0..1 and N denote one, zero or one, and many respectively. Student and teacher subject links are represented by separate junction entities. The view omits courses and other supporting tables for clarity.',
-                'Figure 4.7 shows selected attendance and biometric relationships. A student may have one face profile with multiple embeddings. A session may have many records and verification attempts. Each attendance record may have one correction. The student also owns attendance records and verification attempts.',
+                'In Figure 4.6, rectangles represent entity types, diamonds represent relationships, and ovals show selected attributes. PK identifies a primary key. The labels 1, 0..1 and N denote one, zero or one, and many respectively. Student and teacher subject links are represented by separate junction entities. The view omits courses and other supporting tables for clarity.',
+                'Figure 4.7 shows selected attendance and biometric relationships. A student may have one face profile with multiple embeddings. A session may have many records and verification attempts. The student also owns attendance records and verification attempts. VerificationSession in the figure denotes AttendanceVerificationSession. The schema separately allows up to one correction per attendance record.',
                 '@FIG er_attendance']
             break
     for j,line in enumerate(lines):
@@ -139,12 +140,16 @@ tables = {
 
 def diagram(key):
     # Each diagram is an original schematic based on the repository.
-    im = Image.new('RGB', (1800, 750), 'white')
+    im = Image.new('RGB', (1800, 850), 'white')
     d = ImageDraw.Draw(im)
     font = ImageFont.truetype('C:/Windows/Fonts/times.ttf', 39)
     small = ImageFont.truetype('C:/Windows/Fonts/times.ttf', 32)
     def box(x,y,w,h,s):
-        d.rectangle((x,y,x+w,y+h), outline='black', width=4)
+        bounds = (x, y, x+w, y+h)
+        if key == 'architecture':
+            d.rounded_rectangle(bounds, radius=20, fill='#f2f2f2', outline='black', width=4)
+        else:
+            d.rectangle(bounds, outline='black', width=4)
         lines=s.split('\n')
         for j,t in enumerate(lines):
             f=font if len(t)<24 else small
@@ -165,21 +170,12 @@ def diagram(key):
         arrow([(390,345),(610,345)])
         arrow([(1010,310),(1150,310),(1150,125),(1300,125)])
         arrow([(1010,380),(1150,380),(1150,560),(1300,560)])
-    elif key=='flow':
-        labels=['Student input','Eligibility and\nlocation','Face and motion\nanalysis','Final checks','Attendance\nrecord']
-        for i,s in enumerate(labels):
-            x=20+i*355
-            box(x,275,320,145,s)
-            if i<4: arrow([(x+320,347),(x+355,347)])
-        box(620,55,470,110,'Verification attempt')
-        arrow([(850,275),(850,165)])
-        arrow([(1450,420),(1450,565),(950,565),(950,420)])
     elif key=='usecase':
-        d.rectangle((500,25,1750,725),outline='black',width=4)
-        d.text((520,35),'SSAMS',font=small,fill='black')
-        for y,role,actions in [(140,'Admin',['Manage academics','Configure policy']),
-                                (350,'Teacher',['Manage sessions','Review roster']),
-                                (560,'Student',['Enroll face','Mark attendance'])]:
+        d.rectangle((500,85,1750,765),outline='black',width=4)
+        d.text((900,96),'SSAMS system boundary',font=small,fill='black')
+        for y,role,actions in [(180,'Admin',['Manage academics','Configure policy']),
+                                (390,'Teacher',['Manage sessions','Review roster']),
+                                (600,'Student',['Enroll face','Mark attendance'])]:
             d.ellipse((130,y-45,195,y+20),outline='black',width=4)
             d.line((162,y+20,162,y+80),fill='black',width=4)
             d.line((110,y+40,215,y+40),fill='black',width=4)
@@ -192,47 +188,40 @@ def diagram(key):
                 d.ellipse((x,y-30,x+490,y+80),fill='white',outline='black',width=4)
                 b=d.textbbox((0,0),action,font=font)
                 d.text((x+(490-b[2])/2,y+3),action,font=font,fill='black')
-    elif key=='sequence':
-        for x,s in [(25,'Browser'),(635,'Application API'),(1245,'Vision service')]:
-            box(x,25,500,90,s)
-            d.line((x+250,115,x+250,710),fill='black',width=3)
-        for y,x1,x2,label in [(180,275,885,'Location check'),(270,275,885,'Face image'),
-                              (360,885,1495,'Verify face'),(450,1495,885,'Match result'),
-                              (540,275,885,'Motion frames'),(630,275,885,'Mark request')]:
-            arrow([(x1,y),(x2,y)])
-            d.text((min(x1,x2)+15,y-43),label,font=small,fill='black')
-    elif key=='er':
-        boxes=[(20,50,'User'),(650,50,'Student'),(1275,50,'FaceProfile'),
-               (20,470,'Subject'),(650,470,'AttendanceRecord'),(1275,470,'AttendanceSession')]
-        for x,y,s in boxes: box(x,y,500,120,s)
-        arrow([(520,110),(650,110)])
-        arrow([(1150,110),(1275,110)])
-        arrow([(900,170),(900,470)])
-        arrow([(520,530),(650,530)])
-        arrow([(1275,530),(1150,530)])
-        arrow([(1525,470),(1525,320),(270,320),(270,470)])
-        d.text((930,250),'Student records',font=small,fill='black')
-        d.text((930,610),'Selected relationships shown',font=small,fill='black')
     elif key=='interface':
-        d.rectangle((35,30,1765,710),outline='black',width=4)
-        box(55,55,400,85,'Role navigation')
-        box(55,170,400,510,'Dashboard\nSessions\nHistory')
-        box(490,55,1250,85,'Page header and account controls')
-        box(490,170,1250,160,'Session or record overview')
-        box(490,360,1250,320,'Main content\nForms, tables or verification steps')
-    else:
-        box(30,90,520,130,'Session service')
-        box(30,460,520,130,'Verification service')
-        box(660,460,500,130,'Face service')
-        box(660,90,500,130,'AI client')
-        box(1280,90,480,130,'Vision service')
-        arrow([(550,525),(660,525)])
-        arrow([(280,460),(280,280),(910,280),(910,220)])
-        arrow([(1160,155),(1280,155)])
-        d.text((660,650),'Logical module dependencies',font=small,fill='black')
+        d.rectangle((35,95,1765,775),outline='black',width=4)
+        box(55,120,400,85,'Role navigation')
+        box(55,235,400,510,'Dashboard\nSessions\nHistory')
+        box(490,120,1250,85,'Page header and account controls')
+        box(490,235,1250,160,'Session or record overview')
+        box(490,425,1250,320,'Main content\nForms, tables or verification steps')
+    title = {'architecture': 'SYSTEM ARCHITECTURE - SSAMS',
+             'usecase': 'UML USE CASE DIAGRAM - SSAMS',
+             'interface': 'ROLE PORTAL LAYOUT - SSAMS'}[key]
+    d.text((900, 25), title, font=ImageFont.truetype('C:/Windows/Fonts/timesbd.ttf', 41),
+           anchor='mt', fill='black')
     path=ROOT/(key+'.png')
     im.save(path,dpi=(300,300))
     return path
+
+def test_chart():
+    c = diagrams.Canvas(2200, 900)
+    c.text(1100, 55, 'RECORDED AUTOMATED TEST OUTCOMES', c.b, True)
+    c.text(1130, 815, 'Number of tests', c.s, True)
+    start, scale, axis_y = 455, 10, 710
+    c.d.line((start, axis_y, start + 120 * scale, axis_y), fill='black', width=5)
+    for tick in range(0, 121, 20):
+        x = start + tick * scale
+        c.d.line((x, axis_y, x, axis_y + 18), fill='black', width=4)
+        c.text(x, axis_y + 55, str(tick), c.s, True)
+    for i, (suite, passed, failed, _) in enumerate(tables['execution'][3]):
+        y = 185 + i * 175
+        c.text(230, y + 42, suite, c.b, True)
+        bar_end = start + (int(passed) + int(failed)) * scale
+        c.d.rectangle((start, y, bar_end, y + 84), fill='#dedede', outline='black', width=4)
+        c.text(1920, y + 42, f'{passed} passed, {failed} failed', c.s, True)
+    return c.save('test_outcomes')
+
 
 figures = {'architecture':'System Architecture',
            'dfd0':'Level 0 Data Flow Diagram of SSAMS',
@@ -284,8 +273,16 @@ for name,size,align in [('Front Heading',16,WD_ALIGN_PARAGRAPH.CENTER),
     st.paragraph_format.space_after=Pt(6)
     if name in ('Front Heading','Table Caption'): st.paragraph_format.keep_with_next=True
 doc.styles['Report Code'].font.name='Courier New'
+for attr in ('eastAsia', 'cs'):
+    doc.styles['Report Code'].element.rPr.rFonts.set(qn('w:' + attr), 'Courier New')
 for name in ('Figure Caption','Table Caption'):
     doc.styles[name].paragraph_format.space_before=Pt(6)
+
+def caption(number, title, style):
+    p = doc.add_paragraph(style=style)
+    p.add_run(number + ':').bold = True
+    p.add_run(' ' + title)
+    return p
 for name in ('TOC 1','TOC 2','TOC 3'):
     if name not in doc.styles: doc.styles.add_style(name,WD_STYLE_TYPE.PARAGRAPH)
     st=doc.styles[name]; style_font(st,12)
@@ -309,42 +306,70 @@ def footer(s):
 numbering(sec,'lowerRoman',1); footer(sec)
 sec.different_first_page_header_footer=True
 
-def center(t,size=12,bold=False,space=6):
-    p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER
-    p.paragraph_format.space_after=Pt(space)
-    r=p.add_run(t); r.font.size=Pt(size); r.bold=bold
+def cover_line(text, size=13, bold=False, gap=11.4):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.line_spacing = Pt(size + 4)
+    p.paragraph_format.space_after = Pt(gap)
+    # The reference uses a superscript ordinal on the two semester lines.
+    before, marker, after = text.partition('{th}')
+    r = p.add_run(before)
+    r.font.size = Pt(size)
+    r.bold = bold
+    if marker:
+        r = p.add_run('th')
+        r.font.size = Pt(size)
+        r.font.superscript = True
+        p.add_run(after).font.size = Pt(size)
     return p
+
 def front(t):
     p=doc.add_paragraph(t,'Front Heading')
     p.paragraph_format.page_break_before=True
 def para(t,style=None): return doc.add_paragraph(t,style)
-center('SMART STUDENT ATTENDANCE MANAGEMENT SYSTEM',20,True,24)
-center('A Project Report submitted in partial fulfillment of the requirements for the degree of',14,False,12)
-center('[Degree Name] in [Department / Specialization]',14,True,18)
-center('Submitted by',12,False,6)
-center('[Student Name]  (Roll No. [Roll Number])',14,True,16)
-center('Under the guidance of',12,False,6)
-center('[Guide Name], [Designation]',14,True,16)
-center('[Institute Logo]',12,False,60)
-center('Department of [Department Name]',14,True,6)
-center('[Institute / University Name], [City]',14,False,6)
-center('[Month, Year of Submission]',12,False,6)
+cover_line('SMART STUDENT ATTENDANCE', 20, True, 10.5)
+cover_line('MANAGEMENT SYSTEM', 20, True, 18)
+cover_line('A Project Report Submitted')
+cover_line('In partial fulfillment of the requirements for the 5{th} Semester of')
+cover_line('Bachelor of Computer Applications (BCA)', bold=True, gap=39)
+logo = ROOT / 'institute_logo.png'
+p = cover_line('', gap=31)
+p.paragraph_format.line_spacing = 1.0
+p.add_run().add_picture(str(logo), width=Pt(158))
+cover_line('Submitted by:', bold=True)
+cover_line('Ashadeep Hazarika')
+cover_line('Roll No. 1    •    Enrolment No. 2433154721')
+cover_line('BCA 5{th} Semester (BCA)')
+cover_line('Under the guidance of')
+cover_line('Mrs. Emi Kalita, Assistant Professor', gap=39.8)
+cover_line('Department of Computer Science')
+cover_line('Debraj Roy College, Golaghat - 785621')
+cover_line('(Affiliated to Dibrugarh University)')
+cover_line('Academic session 2026–27     •     December 2026', gap=0)
 front('CERTIFICATE')
-para('This is to certify that the project report entitled “Smart Student Attendance Management System”, submitted by [Student Name], Roll No. [Roll Number], in partial fulfillment of the requirements for the award of [Degree Name] at [Institute Name], is a record of work carried out under my supervision during the academic year [Academic Year].')
-para('The statement of originality and the submission status are to be confirmed by the signatories before certification.')
-para('Place: [City]                         Date: [DD/MM/YYYY]')
-for t in ['[Guide Name], Project Guide','[HOD Name], Head of Department','External Examiner']:
-    p=para('Signature: ____________________\n'+t); p.paragraph_format.space_before=Pt(44)
+para('This is to certify that the project report entitled “Smart Student Attendance Management System” submitted by Ashadeep Hazarika, Roll No. 1, Enrolment No. 2433154721, in partial fulfillment of the requirements for the award of the degree of Bachelor of Computer Applications (BCA) at Debraj Roy College, affiliated to Dibrugarh University, is a record of bona fide work carried out under my supervision and guidance during the academic session 2026–27.')
+para('The work embodied in this report has not been submitted elsewhere for the award of any other degree or diploma.')
+para('Place: Golaghat                         Date: __________________')
+for t in ['Mrs. Emi Kalita\nAssistant Professor, Project Guide\nSignature: ____________________',
+          'Mr. Jinku Borkotoky\nHead of Department\nSignature: ____________________',
+          'External Examiner: ____________________']:
+    p=para(t)
+    p.paragraph_format.space_before=Pt(44)
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p.paragraph_format.keep_together=True
 front('DECLARATION')
-para('I/We hereby declare that the project report entitled “Smart Student Attendance Management System”, submitted to [Institute Name] in partial fulfillment of the requirements for [Degree Name], is a record of the work carried out under the guidance of [Guide Name].')
-para('I/We confirm that the sources of information, ideas and software used have been acknowledged in the references. The declaration of prior submission and originality must be confirmed by each submitting student before signing.')
-para('Place: [City]                         Date: [DD/MM/YYYY]')
-para('Signature: ____________________\n[Student Name] (Roll No. [Roll Number])')
+para('I, Ashadeep Hazarika, hereby declare that the project report entitled “Smart Student Attendance Management System”, submitted to Debraj Roy College in partial fulfillment of the requirements for the degree of Bachelor of Computer Applications (BCA), is a record of original work done by me under the guidance of Mrs. Emi Kalita.')
+para('This report has not been submitted, in part or in full, to any other university or institution for the award of any degree, diploma or certificate. All sources of information, ideas and software used have been duly acknowledged and cited in the references.')
+para('Place: Golaghat                         Date: __________________')
+p = para('Signature: ____________________\nAshadeep Hazarika\nRoll No. 1, Enrolment No. 2433154721')
+p.paragraph_format.space_before = Pt(44)
+p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+p.paragraph_format.keep_together = True
 front('ACKNOWLEDGMENT')
-para('I/We thank [Guide Name] for guidance during the planning and preparation of this project. The guidance provided on the project scope and technical approach helped shape the work.')
-para('I/We thank the Head of Department and faculty members of [Department Name] for their academic support. I/We also acknowledge the support of classmates, friends and family throughout the project.')
-para('The developers and maintainers of the open-source software used in this project are acknowledged for making the underlying tools available. The software and research sources are listed in the references.')
-para('[Student Name]\n[Date]')
+para('I thank Mrs. Emi Kalita, Assistant Professor in the Department of Computer Science at Debraj Roy College, for her guidance in defining the project scope and refining the technical approach.')
+para('I thank Mr. Jinku Borkotoky, Head of the Department of Computer Science, and the faculty members for their academic support. I also thank Dr. Jayanta Barukial, Principal of Debraj Roy College, for supporting the academic environment in which I carried out the project.')
+para('I appreciate the work of the developers and maintainers of the open-source tools used in this project. I also thank my classmates, friends and family for their encouragement.')
+para('Ashadeep Hazarika\nDate: __________________').alignment = WD_ALIGN_PARAGRAPH.LEFT
 front('ABSTRACT')
 p=para('Manual attendance registers require repeated consolidation and can be difficult to audit. A digital submission alone may also leave uncertainty about whether the student is present in the classroom. The Smart Student Attendance Management System addresses these problems through a role-based web application that connects academic records with a time-limited verification workflow. Administrators maintain academic information and policy, teachers open and review sessions, and students enroll a face profile and mark attendance for eligible classes. The application uses a React and TypeScript interface, a Node.js and Express application programming interface, a PostgreSQL database and a separate Python computer-vision service. The server checks class eligibility and a classroom geofence before comparing a captured face with enrolled numerical references. Optional head-movement and blink checks analyse short frame sequences. A server-tracked verification attempt and a database uniqueness constraint support controlled recording. The system also provides roster review, corrections, notifications and report export. Automated component tests were executed in the available environment. Backend and vision suites passed, while one frontend accessibility assertion failed. These results support selected implementation paths and do not establish classroom recognition accuracy or production capacity. A supervised pilot is needed to measure error rates, completion time and usability. Privacy controls, accessible alternatives and deployment hardening remain important before institutional use.')
 p.paragraph_format.line_spacing=1.0
@@ -354,22 +379,25 @@ para('[[TOC]]')
 front('LIST OF FIGURES'); para('[[FIGLIST]]')
 front('LIST OF TABLES'); para('[[TABLIST]]')
 front('LIST OF ABBREVIATIONS')
-for t in ['API – Application Programming Interface','CSV – Comma-Separated Values',
-          'CV – Computer Vision','EAR – Eye Aspect Ratio','GPS – Global Positioning System',
-          'HTTP – Hypertext Transfer Protocol','SFace – Sigmoid-Constrained Hypersphere Face Recognition',
-          'SQL – Structured Query Language','SSAMS – Smart Student Attendance Management System',
-          'UML – Unified Modeling Language']:
-    para(t,'Reference Text')
-main=doc.add_section(WD_SECTION.NEW_PAGE); setup(main)
-main.different_first_page_header_footer=False
-main.footer.is_linked_to_previous=False
-numbering(main,'decimal',1); footer(main)
-
+abbreviations = [
+    ('API', 'Application Programming Interface'), ('CSV', 'Comma-Separated Values'),
+    ('CV', 'Computer Vision'), ('DFD', 'Data Flow Diagram'), ('EAR', 'Eye Aspect Ratio'),
+    ('ER', 'Entity–Relationship'), ('FK', 'Foreign Key'), ('GPS', 'Global Positioning System'),
+    ('HTTP', 'Hypertext Transfer Protocol'), ('JWT', 'JSON Web Token'),
+    ('PK', 'Primary Key'), ('SFace', 'Sigmoid-Constrained Hypersphere Face Recognition'),
+    ('SQL', 'Structured Query Language'), ('SRS', 'Software Requirements Specification'),
+    ('SSAMS', 'Smart Student Attendance Management System'), ('UI', 'User Interface'),
+    ('UML', 'Unified Modeling Language')
+]
 def add_table(key):
-    num,title,heads,rows=tables[key]
-    p=para(num+': '+title,'Table Caption')
+    number,title,heads,rows=tables[key]
+    caption(number, title, 'Table Caption')
+    add_grid(heads, rows)
+
+def add_grid(heads, rows):
     table=doc.add_table(rows=1,cols=len(heads))
     table.style='Table Grid'; table.autofit=False
+    table.alignment=WD_TABLE_ALIGNMENT.CENTER
     width=Cm(15)
     for col in table.columns: col.width=int(width/len(heads))
     for i,h in enumerate(heads):
@@ -389,7 +417,13 @@ def add_table(key):
         for cell in row.cells:
             for p in cell.paragraphs:
                 p.paragraph_format.keep_with_next=True
-    para('')
+
+
+add_grid(('Abbreviation', 'Meaning'), abbreviations)
+main=doc.add_section(WD_SECTION.NEW_PAGE); setup(main)
+main.different_first_page_header_footer=False
+main.footer.is_linked_to_previous=False
+numbering(main,'decimal',1); footer(main)
 
 summaries=[
  'The chapter established the attendance problem, the project objectives and the boundaries of the proposed workflow.',
@@ -401,26 +435,47 @@ summaries=[
  'The implemented outputs support a supervised pilot, while accuracy, capacity and operational impact remain unmeasured.',
  'The next phase should focus on accessibility, reporting rules, privacy controls and a documented pilot.'
 ]
+introductions = [
+    'This chapter describes the attendance problem, the project objectives and the academic activities covered by the proposed system.',
+    'This chapter compares established attendance approaches and reviews the computer-vision methods that informed the verification workflow.',
+    'This chapter defines system actors, functional requirements, operating constraints and criteria for evaluating the implemented behavior.',
+    'This chapter presents the system boundary, data flows, interaction models and database relationships that support classroom attendance.',
+    'This chapter explains how the browser, application server, database and vision service implement the attendance workflow.',
+    'This chapter describes the test strategy, recorded component-test outcomes and remaining integrated evaluation work.',
+    'This chapter examines the implemented outputs, their use in attendance administration and the limits of the available evidence.',
+    'This chapter summarizes the work and identifies the changes and evaluation needed before institutional adoption.',
+]
+citation_order = {}
 for ci,(title,sections) in enumerate(chapters,1):
     p=doc.add_paragraph('CHAPTER '+str(ci)+'  '+title.upper(),'Heading 1')
     if ci>1: p.paragraph_format.page_break_before=True
+    para(introductions[ci-1])
     for si,(st,lines) in enumerate(sections,1):
         doc.add_paragraph(f'{ci}.{si}  {st}','Heading 2')
         for line in lines:
             if line.startswith('@TABLE '):
                 add_table(line.split()[1]); continue
+            if line == '@CHART test_outcomes':
+                p = doc.add_paragraph()
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p.paragraph_format.keep_with_next = True
+                p.add_run().add_picture(str(test_chart()), width=Cm(15))
+                caption('Figure 7.1', 'Recorded Automated Test Outcomes by Suite', 'Figure Caption')
+                continue
             if line.startswith('@FIG '):
                 key=line.split()[1]
                 index=list(figures).index(key)+1
                 p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.keep_with_next=True
-                img=diagrams.make(key) if key in ('dfd0','dfd1','dfd2','er_academic','er_attendance') else diagram(key)
-                p.add_run().add_picture(str(img),width=Cm(14.5))
-                para(f'Figure 4.{index}: {figures[key]}','Figure Caption')
+                img=diagrams.make(key) if key in ('dfd0','dfd1','dfd2','er_academic','er_attendance','sequence','classes') else diagram(key)
+                p.add_run().add_picture(str(img),width=Cm(15))
+                caption(f'Figure 4.{index}', figures[key], 'Figure Caption')
                 continue
             if line.startswith('@EQ '):
-                p=para('cos(x, y) = (x · y) / (||x|| ||y||)                         (5.1)','Reference Text')
-                p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+                p=para('', 'Reference Text')
+                p.paragraph_format.tab_stops.add_tab_stop(Cm(7.5), WD_TAB_ALIGNMENT.CENTER)
+                p.paragraph_format.tab_stops.add_tab_stop(Cm(15), WD_TAB_ALIGNMENT.RIGHT)
+                p.add_run('\tcos(x, y) = (x · y) / (||x|| ||y||)\t(5.1)')
                 continue
             if line.startswith('@CODE '):
                 para('return float(np.clip(np.dot(va, vb) / denom, -1.0, 1.0))','Report Code')
@@ -433,8 +488,11 @@ for ci,(title,sections) in enumerate(chapters,1):
                 line=line.replace('secure context or supported local development context','secure context or supported local development context [8]')
             if ci==4 and st=='Database Design' and line.startswith('The Prisma schema'):
                 line=line.replace('defines relations','defines relations').replace('frequently queried fields.','frequently queried fields. PostgreSQL enforces unique constraints on the relevant column combinations [9].')
+            line = re.sub(r'\[(\d+)\]', lambda m:
+                          f'[{citation_order.setdefault(int(m.group(1)), len(citation_order) + 1)}]', line)
             para(line)
-    para('Chapter summary. '+summaries[ci-1])
+    doc.add_paragraph(f'{ci}.{len(sections)+1}  Chapter Summary', 'Heading 2')
+    para(summaries[ci-1])
 
 refs=[
  'SSAMS project, “Smart Student Attendance Management System,” repository README, source modules and Prisma schema, local project files.',
@@ -448,7 +506,8 @@ refs=[
  'PostgreSQL Global Development Group, “Constraints,” PostgreSQL documentation. [Online]. Available: https://www.postgresql.org/docs/current/ddl-constraints.html'
 ]
 p=doc.add_paragraph('REFERENCES','Heading 1'); p.paragraph_format.page_break_before=True
-for i,r in enumerate(refs,1): para(f'[{i}] {r}','Reference Text')
+for original, number in citation_order.items():
+    para(f'[{number}] {refs[original-1]}','Reference Text')
 appendices=[
  ('APPENDIX A  LOCAL SETUP',[
   ('Prerequisites','Install the Node.js and Python versions documented in the repository, and provide a PostgreSQL database. Review README.md and START.md for operating-system-specific instructions. Use an isolated test database for evaluation.'),

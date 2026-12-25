@@ -54,6 +54,10 @@ Table 6.3 records the execution outcomes. No application source changes were mad
 @TABLE execution
 # Results and Discussion
 ## Interpretation of Test Evidence
+Figure 7.1 compares the number of tests recorded for the three suites. Each bar shows the total for that suite, and the labels give the separate pass and failure counts. The suites exercise different behaviors, so their totals do not measure comparable coverage.
+
+@CHART test_outcomes
+
 The backend suite passed after configuration was supplied. Its utility and session tests provide evidence about selected code paths. The frontend failure identifies an accessibility issue in the tested error state. It should be reviewed and corrected before treating the interface as fully verified.
 
 The vision suite passed using bundled fixtures and controlled inputs. This supports the tested image-processing and state-transition behavior. Synthetic landmarks cannot demonstrate resistance to realistic presentation attacks. A separate evaluation is required for different cameras, lighting conditions and participant groups.
